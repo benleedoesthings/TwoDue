@@ -1,9 +1,9 @@
 import { motion } from "motion/react";
 import type { ActiveAnimationEvent } from "~/lib/animation-bus";
 
-export function PotatoApproval({ event }: { event: ActiveAnimationEvent }) {
-  const duration = event.durationMs / 1000;
+const TOTAL_DURATION_S = 4.23;
 
+export function PotatoApproval({ event: _event }: { event: ActiveAnimationEvent }) {
   return (
     <div className="absolute inset-0 flex items-end justify-center overflow-hidden">
       <motion.div
@@ -12,14 +12,22 @@ export function PotatoApproval({ event }: { event: ActiveAnimationEvent }) {
           y: [360, -18, 0, 0, 360],
           opacity: [0, 1, 1, 1, 0],
         }}
-        transition={{ duration: duration * 0.96, times: [0, 0.2, 0.28, 0.8, 1], ease: [0.22, 1, 0.36, 1] }}
+        transition={{
+          duration: TOTAL_DURATION_S,
+          times: [0, 0.132, 0.132, 0.9, 1],
+          ease: [0.22, 1, 0.36, 1],
+        }}
         className="relative mb-10 flex flex-col items-center select-none"
       >
         {/* Speech bubble */}
         <motion.div
           initial={{ scale: 0, opacity: 0, y: 12 }}
-          animate={{ scale: [0, 1.12, 1, 0.9], opacity: [0, 1, 1, 0], y: 0 }}
-          transition={{ duration: duration * 0.72, delay: 0.38 }}
+          animate={{ scale: [0, 1.12, 1, 1, 0.9], opacity: [0, 1, 1, 1, 0], y: 0 }}
+          transition={{
+            duration: TOTAL_DURATION_S - 0.38,
+            delay: 0.38,
+            times: [0, 0.08, 0.16, 0.88, 1],
+          }}
           className="mb-2 rounded-2xl border-2 border-amber-700 bg-amber-50 px-5 py-2 text-lg font-black text-amber-950 shadow-xl"
         >
           Nice work, spud.

@@ -39,15 +39,15 @@ export function AbsoluteCinema({ event }: { event: ActiveAnimationEvent }) {
           y: [40, 0, 0, 28],
         }}
         transition={{ duration, times: [0, 0.18, 0.82, 1], ease: "easeOut" }}
-        className="relative z-10 flex flex-col items-center"
+        className="relative z-10 flex w-full max-w-full flex-col items-center px-4"
       >
-        <div className="relative flex items-center justify-center gap-2 sm:gap-5">
+        <div className="relative flex items-center justify-center gap-1 sm:gap-5">
           {/* Left raised open palm */}
           <motion.span
             initial={{ rotate: -25, y: 40, opacity: 0 }}
             animate={{ rotate: [-25, -8, -4, -8], y: [40, -10, -14, -10], opacity: [0, 1, 1, 1] }}
             transition={{ duration: duration * 0.75, delay: 0.15 }}
-            className="text-7xl select-none drop-shadow-[0_10px_25px_rgba(255,220,140,0.45)] sm:text-8xl"
+            className="text-[clamp(2.75rem,14vw,6rem)] leading-none select-none drop-shadow-[0_10px_25px_rgba(255,220,140,0.45)]"
           >
             ✋
           </motion.span>
@@ -64,7 +64,7 @@ export function AbsoluteCinema({ event }: { event: ActiveAnimationEvent }) {
               ease: "easeInOut",
             }}
             style={{ transformOrigin: "center 70%" }}
-            className="text-[148px] leading-none select-none drop-shadow-[0_20px_50px_rgba(0,0,0,0.75)] sm:text-[190px]"
+            className="text-[clamp(5.5rem,26vw,11.875rem)] leading-none select-none drop-shadow-[0_20px_50px_rgba(0,0,0,0.75)]"
           >
             🗿
           </motion.span>
@@ -79,7 +79,7 @@ export function AbsoluteCinema({ event }: { event: ActiveAnimationEvent }) {
               opacity: [0, 1, 1, 1],
             }}
             transition={{ duration: duration * 0.75, delay: 0.15 }}
-            className="text-7xl select-none drop-shadow-[0_10px_25px_rgba(255,220,140,0.45)] sm:text-8xl"
+            className="text-[clamp(2.75rem,14vw,6rem)] leading-none select-none drop-shadow-[0_10px_25px_rgba(255,220,140,0.45)]"
           >
             ✋
           </motion.span>
@@ -87,10 +87,10 @@ export function AbsoluteCinema({ event }: { event: ActiveAnimationEvent }) {
 
         {/* Bold cinema subtitle */}
         <motion.div
-          initial={{ opacity: 0, letterSpacing: "0.45em", y: 12 }}
-          animate={{ opacity: [0, 1, 1, 0], letterSpacing: ["0.45em", "0.22em", "0.22em", "0.3em"], y: 0 }}
+          initial={{ opacity: 0, letterSpacing: "0.28em", y: 12 }}
+          animate={{ opacity: [0, 1, 1, 0], letterSpacing: ["0.28em", "0.14em", "0.14em", "0.2em"], y: 0 }}
           transition={{ duration: duration * 0.9, delay: 0.2 }}
-          className="mt-4 font-serif text-3xl font-bold tracking-[0.22em] text-amber-100 uppercase drop-shadow-[0_4px_24px_rgba(0,0,0,0.95)] sm:text-5xl"
+          className="mt-3 max-w-full text-center font-serif text-[clamp(1.25rem,6vw,3rem)] leading-tight font-bold text-amber-100 uppercase drop-shadow-[0_4px_24px_rgba(0,0,0,0.95)] sm:mt-4"
         >
           Absolute Cinema
         </motion.div>

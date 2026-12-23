@@ -99,7 +99,6 @@ export function AnimationStage() {
             <span className="font-bold tracking-tight uppercase">
               {ANIMATION_META[latestToast.animationId].label}
             </span>
-            <span className="hidden text-zinc-400 sm:inline">—</span>
             <span className="hidden text-xs text-zinc-300 sm:inline">
               {ANIMATION_META[latestToast.animationId].subtitle}
             </span>

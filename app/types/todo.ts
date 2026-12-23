@@ -99,7 +99,7 @@ export const ANIMATION_META: Record<AnimationId, AnimationMeta> = {
     emoji: "🥔",
     label: "Potato Approval",
     subtitle: "The spud says nice job",
-    durationMs: 2900,
+    durationMs: 4400,
   },
   "nuclear-celebration": {
     emoji: "💥",
