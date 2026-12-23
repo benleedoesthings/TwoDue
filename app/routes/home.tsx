@@ -18,10 +18,10 @@ import type { Route } from "./+types/home";
 
 export function meta({}: Route.MetaArgs) {
   return [
-    { title: "TwoDue — Seriously Stupid Tasks" },
+    { title: "TwoDue" },
     {
       name: "description",
-      content: "A Google Tasks–style board where checking off tasks triggers absurd animations.",
+      content: "Do your things, see stupid things",
     },
   ];
 }

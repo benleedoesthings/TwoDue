@@ -31,7 +31,19 @@ export function FrogInvasion({ event }: { event: ActiveAnimationEvent }) {
     const height = window.innerHeight;
     canvas.width = Math.floor(width * dpr);
     canvas.height = Math.floor(height * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // Pre-render the frog emoji once onto an offscreen sprite canvas
+    const spriteSize = 96;
+    const sprite = document.createElement("canvas");
+    sprite.width = spriteSize;
+    sprite.height = spriteSize;
+    const spriteCtx = sprite.getContext("2d");
+    if (spriteCtx) {
+      spriteCtx.textAlign = "center";
+      spriteCtx.textBaseline = "middle";
+      spriteCtx.font = `72px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+      spriteCtx.fillText("🐸", spriteSize / 2, spriteSize / 2 + 2);
+    }
 
     const count = 58;
     const frogs: FrogParticle[] = Array.from({ length: count }, (_, i) => ({
@@ -58,7 +70,8 @@ export function FrogInvasion({ event }: { event: ActiveAnimationEvent }) {
       const dt = Math.min((now - lastTime) / 1000, 0.05);
       lastTime = now;
 
-      ctx.clearRect(0, 0, width, height);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
 
       const fadeOut =
         elapsed > (event.durationMs - 550) / 1000
@@ -66,10 +79,10 @@ export function FrogInvasion({ event }: { event: ActiveAnimationEvent }) {
           : 1;
 
       ctx.globalAlpha = fadeOut;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
+      const relax = Math.min(1, dt * 10);
 
-      for (const f of frogs) {
+      for (let i = 0; i < frogs.length; i++) {
+        const f = frogs[i];
         if (elapsed < f.delay) continue;
 
         f.vy += 1250 * dt;
@@ -78,8 +91,8 @@ export function FrogInvasion({ event }: { event: ActiveAnimationEvent }) {
         f.rotation += f.vr * dt;
 
         // Relax squash/stretch
-        f.scaleX += (1 - f.scaleX) * Math.min(1, dt * 10);
-        f.scaleY += (1 - f.scaleY) * Math.min(1, dt * 10);
+        f.scaleX += (1 - f.scaleX) * relax;
+        f.scaleY += (1 - f.scaleY) * relax;
 
         const floorY = height - f.size * 0.45;
         if (f.y > floorY && f.bounces < 3) {
@@ -93,13 +106,23 @@ export function FrogInvasion({ event }: { event: ActiveAnimationEvent }) {
           f.hopping = true;
         }
 
-        ctx.save();
-        ctx.translate(f.x, f.y);
-        ctx.rotate(f.hopping ? f.rotation * 0.35 : f.rotation);
-        ctx.scale(f.scaleX, f.scaleY);
-        ctx.font = `${Math.round(f.size)}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
-        ctx.fillText("🐸", 0, 0);
-        ctx.restore();
+        if (f.x < -f.size || f.x > width + f.size || f.y > height + f.size) {
+          continue;
+        }
+
+        const angle = f.hopping ? f.rotation * 0.35 : f.rotation;
+        const cos = Math.cos(angle);
+        const sin = Math.sin(angle);
+        const half = f.size * 0.5;
+        ctx.setTransform(
+          cos * f.scaleX * dpr,
+          sin * f.scaleX * dpr,
+          -sin * f.scaleY * dpr,
+          cos * f.scaleY * dpr,
+          f.x * dpr,
+          f.y * dpr,
+        );
+        ctx.drawImage(sprite, -half, -half, f.size, f.size);
       }
 
       if (elapsed < event.durationMs / 1000) {

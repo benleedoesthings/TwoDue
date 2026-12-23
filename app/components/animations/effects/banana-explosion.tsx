@@ -29,7 +29,21 @@ export function BananaExplosion({ event }: { event: ActiveAnimationEvent }) {
     const height = window.innerHeight;
     canvas.width = Math.floor(width * dpr);
     canvas.height = Math.floor(height * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // Pre-render the banana emoji once onto an offscreen sprite canvas
+    // so the animation loop only performs fast GPU-backed drawImage blits
+    // instead of shaping & rasterizing color emoji text every frame.
+    const spriteSize = 96;
+    const sprite = document.createElement("canvas");
+    sprite.width = spriteSize;
+    sprite.height = spriteSize;
+    const spriteCtx = sprite.getContext("2d");
+    if (spriteCtx) {
+      spriteCtx.textAlign = "center";
+      spriteCtx.textBaseline = "middle";
+      spriteCtx.font = `72px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+      spriteCtx.fillText("🍌", spriteSize / 2, spriteSize / 2 + 2);
+    }
 
     const count = 210;
     const particles: BananaParticle[] = Array.from({ length: count }, () => {
@@ -40,7 +54,7 @@ export function BananaExplosion({ event }: { event: ActiveAnimationEvent }) {
         y: originY,
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed - 220,
-        size: 18 + Math.random() * 28,
+        size: 20 + Math.random() * 30,
         rotation: Math.random() * Math.PI * 2,
         vr: (Math.random() - 0.5) * 16,
         alpha: 1,
@@ -56,36 +70,42 @@ export function BananaExplosion({ event }: { event: ActiveAnimationEvent }) {
       const dt = Math.min((now - lastTime) / 1000, 0.05);
       lastTime = now;
 
-      ctx.clearRect(0, 0, width, height);
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
 
       const fadeStart = event.durationMs / 1000 - 0.7;
+      const alpha =
+        elapsed > fadeStart ? Math.max(0, 1 - (elapsed - fadeStart) / 0.7) : 1;
+      ctx.globalAlpha = alpha;
 
-      for (const p of particles) {
+      const drag = Math.pow(0.88, dt);
+
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
         p.vy += 980 * dt;
-        p.vx *= Math.pow(0.88, dt);
+        p.vx *= drag;
         p.x += p.vx * dt;
         p.y += p.vy * dt;
         p.rotation += p.vr * dt;
 
         // Soft floor bounce
-        if (p.y > height - p.size * 0.4 && p.vy > 0) {
-          p.y = height - p.size * 0.4;
+        const floorY = height - p.size * 0.4;
+        if (p.y > floorY && p.vy > 0) {
+          p.y = floorY;
           p.vy = -p.vy * 0.42;
           p.vx *= 0.85;
         }
 
-        const alpha =
-          elapsed > fadeStart ? Math.max(0, 1 - (elapsed - fadeStart) / 0.7) : 1;
+        // Cull off-screen bananas
+        if (p.x < -p.size || p.x > width + p.size || p.y < -p.size * 2) {
+          continue;
+        }
 
-        ctx.save();
-        ctx.globalAlpha = alpha;
-        ctx.translate(p.x, p.y);
-        ctx.rotate(p.rotation);
-        ctx.font = `${Math.round(p.size)}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
-        ctx.fillText("🍌", 0, 0);
-        ctx.restore();
+        const cos = Math.cos(p.rotation) * dpr;
+        const sin = Math.sin(p.rotation) * dpr;
+        const half = p.size * 0.5;
+        ctx.setTransform(cos, sin, -sin, cos, p.x * dpr, p.y * dpr);
+        ctx.drawImage(sprite, -half, -half, p.size, p.size);
       }
 
       if (elapsed < event.durationMs / 1000) {

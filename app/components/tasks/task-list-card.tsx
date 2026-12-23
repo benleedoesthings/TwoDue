@@ -117,6 +117,7 @@ export function TaskListCard({
         taskTitle: taskTitle || task.title,
         checkboxRect,
         rowRect,
+        animationId: "frog-invasion",
       });
       playAnimationSfx(event.animationId, soundEnabled);
     }

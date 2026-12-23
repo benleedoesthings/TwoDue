@@ -44,21 +44,6 @@ import type { TwoDueState } from "~/types/todo";
 function TwoDueLogo() {
   return (
     <div className="flex items-center gap-2.5 select-none">
-      <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-xs">
-        <svg
-          viewBox="0 0 24 24"
-          className="h-4.5 w-4.5"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M4.5 12.5l3.8 3.8L16.5 8" />
-          <path d="M10.5 16.3l1.5 1.5 7.5-7.8" opacity="0.72" />
-        </svg>
-      </div>
       <span className="text-xl font-semibold tracking-tight text-foreground">
         TwoDue
       </span>
