@@ -117,7 +117,6 @@ export function TaskListCard({
         taskTitle: taskTitle || task.title,
         checkboxRect,
         rowRect,
-        animationId: "gigantic-flex",
       });
       playAnimationSfx(event.animationId, soundEnabled);
     }
