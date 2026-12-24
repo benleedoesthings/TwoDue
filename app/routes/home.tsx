@@ -153,10 +153,10 @@ export default function HomePage({ loaderData }: Route.ComponentProps) {
       <div className="flex h-full flex-col items-center justify-center px-6 text-center">
         <span className="text-5xl select-none">📝</span>
         <h2 className="mt-4 text-xl font-semibold text-foreground">
-          No lists visible on your board
+          no lists visible on your board
         </h2>
         <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-          Toggle a list back on from the sidebar, or create a brand new list to start
+          toggle a list back on from the sidebar, or create a brand new list to start
           checking things off.
         </p>
         <Button
@@ -164,7 +164,7 @@ export default function HomePage({ loaderData }: Route.ComponentProps) {
           className="mt-5 rounded-full"
         >
           <Plus className="h-4 w-4" />
-          Create new list
+          create new list
         </Button>
       </div>
     );

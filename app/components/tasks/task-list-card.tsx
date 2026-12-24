@@ -173,7 +173,7 @@ export function TaskListCard({
               className="h-4 w-4 shrink-0 text-muted-foreground/45 transition-colors group-hover/header:text-muted-foreground"
             />
           )}
-          <h2 className="truncate text-[17px] font-semibold tracking-tight text-foreground">
+          <h2 className="truncate text-[19px] font-semibold tracking-tight text-foreground">
             {list.name}
           </h2>
         </div>
@@ -262,15 +262,15 @@ export function TaskListCard({
             </span>
             <p className="mt-2 text-sm font-medium text-foreground">
               {starredOnly
-                ? "No starred tasks here"
+                ? "no starred tasks here"
                 : completedTasks.length > 0
-                  ? "All tasks complete"
-                  : "No tasks yet"}
+                  ? "all tasks complete!"
+                  : "no tasks yet"}
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">
               {starredOnly
-                ? "Star a task to see it here."
-                : "Click \"Add a task\" above to get started."}
+                ? "star a task to see it here"
+                : "click \"add task\" to get started"}
             </p>
           </div>
         )}
@@ -348,7 +348,6 @@ export function TaskListCard({
           <DialogContent className="sm:max-w-sm">
             <DialogHeader>
               <DialogTitle>Rename list</DialogTitle>
-              <DialogDescription>Give this list a new name.</DialogDescription>
             </DialogHeader>
             <form onSubmit={submitRename} className="grid gap-4">
               <Input

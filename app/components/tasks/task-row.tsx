@@ -116,7 +116,7 @@ export function TaskRow({
         {dueMeta && !task.completed && (
           <span
             className={cn(
-              "mt-1.5 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium",
+              "mt-1.5 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[12px] font-medium",
               dueMeta.overdue
                 ? "border-destructive/40 bg-destructive/5 text-destructive"
                 : "border-border bg-background text-muted-foreground",

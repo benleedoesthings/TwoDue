@@ -145,7 +145,7 @@ export default function AppLayout() {
         className="flex h-12 w-fit items-center gap-3 rounded-2xl border border-border/80 bg-card px-5 text-sm font-medium text-foreground shadow-sm transition-all hover:bg-accent/50 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Plus className="h-5 w-5 text-primary" />
-        Create
+        create
       </button>
 
       {/* Filter links */}
@@ -164,7 +164,7 @@ export default function AppLayout() {
           )}
         >
           <CheckCircle2 className="h-4 w-4" />
-          All tasks
+          all tasks
         </button>
 
         <button
@@ -181,7 +181,7 @@ export default function AppLayout() {
           )}
         >
           <Star className="h-4 w-4" />
-          Starred
+          starred
         </button>
       </nav>
 
@@ -235,7 +235,7 @@ export default function AppLayout() {
             className="mt-1 flex items-center gap-2.5 rounded-full px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground"
           >
             <Plus className="h-4 w-4" />
-            Create new list
+            new list
           </button>
         </CollapsibleContent>
       </Collapsible>
@@ -362,9 +362,6 @@ export default function AppLayout() {
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
             <DialogTitle>Create new list</DialogTitle>
-            <DialogDescription>
-              Add a new task list column to your board.
-            </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleCreateListSubmit} className="grid gap-4">
             <Input

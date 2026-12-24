@@ -333,7 +333,7 @@ export function TaskQuickEntry(props: TaskQuickEntryProps) {
           {dueMeta ? (
             <span
               className={cn(
-                "inline-flex items-center gap-1 rounded-full border bg-background px-2 py-0.5 text-[11px] font-medium",
+                "inline-flex items-center gap-1 rounded-full border bg-background px-2 py-0.5 text-[12px] font-medium",
                 dueMeta.overdue
                   ? "border-destructive/40 text-destructive"
                   : "border-border text-foreground",
@@ -358,14 +358,14 @@ export function TaskQuickEntry(props: TaskQuickEntryProps) {
               <button
                 type="button"
                 onClick={() => setDueDate(today)}
-                className="rounded-full border border-border bg-background/80 px-2 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+                className="rounded-full border border-border bg-background/80 px-2 py-0.5 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
               >
                 Today
               </button>
               <button
                 type="button"
                 onClick={() => setDueDate(tomorrow)}
-                className="rounded-full border border-border bg-background/80 px-2 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+                className="rounded-full border border-border bg-background/80 px-2 py-0.5 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
               >
                 Tomorrow
               </button>
@@ -390,7 +390,7 @@ export function TaskQuickEntry(props: TaskQuickEntryProps) {
                 setShowDatePicker(false);
               }}
               aria-label="Due date"
-              className="h-6 rounded-md border border-border bg-background px-1.5 text-[11px] text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+              className="h-6 rounded-md border border-border bg-background px-1.5 text-[12px] text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
             />
           )}
 
