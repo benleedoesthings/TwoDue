@@ -1,11 +1,13 @@
 import { useRef } from "react";
-import { Calendar, Check, Star, Trash2 } from "lucide-react";
+import { Calendar, Check, GripVertical, Star, Trash2 } from "lucide-react";
 import { cn } from "~/lib/utils";
 import type { TaskItem } from "~/types/todo";
 import { formatDueDateLabel } from "./task-quick-entry";
 
 interface TaskRowProps {
   task: TaskItem;
+  isDraggable?: boolean;
+  isOverlay?: boolean;
   onEdit: () => void;
   onToggleComplete: (checkboxEl: HTMLElement | null, rowEl: HTMLElement | null) => void;
   onToggleStar: () => void;
@@ -14,6 +16,8 @@ interface TaskRowProps {
 
 export function TaskRow({
   task,
+  isDraggable = false,
+  isOverlay = false,
   onEdit,
   onToggleComplete,
   onToggleStar,
@@ -22,28 +26,45 @@ export function TaskRow({
   const rowRef = useRef<HTMLDivElement | null>(null);
   const checkboxRef = useRef<HTMLButtonElement | null>(null);
   const dueMeta = task.dueDate ? formatDueDateLabel(task.dueDate) : null;
+  const showGrip = !task.completed && (isDraggable || isOverlay);
 
   return (
     <div
       ref={rowRef}
       role="button"
-      tabIndex={0}
+      tabIndex={isOverlay ? -1 : 0}
       onClick={() => {
-        if (!task.completed) onEdit();
+        if (!task.completed && !isOverlay) onEdit();
       }}
       onKeyDown={(e) => {
-        if (!task.completed && (e.key === "Enter" || e.key === " ")) {
+        if (e.target !== e.currentTarget) return;
+        if (!task.completed && !isOverlay && (e.key === "Enter" || e.key === " ")) {
           e.preventDefault();
           onEdit();
         }
       }}
       className={cn(
-        "group relative flex items-start gap-3 rounded-xl px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "group relative flex items-start gap-2 rounded-xl px-2 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         task.completed
-          ? "hover:bg-muted/60"
-          : "cursor-pointer hover:bg-muted/65",
+          ? "px-3 hover:bg-muted/60"
+          : "cursor-pointer select-none hover:bg-muted/65",
+        isDraggable && !task.completed && "active:cursor-grabbing",
+        isOverlay && "cursor-grabbing bg-card shadow-xl ring-1 ring-primary/30",
       )}
     >
+      {/* Visual grip indicator on the left (entire row is draggable when not editing) */}
+      {showGrip && (
+        <span
+          aria-hidden="true"
+          className={cn(
+            "mt-0.5 flex h-[18px] w-4 shrink-0 items-center justify-center rounded text-muted-foreground/50 transition-opacity",
+            isOverlay ? "text-foreground opacity-100" : "opacity-50 group-hover:opacity-100",
+          )}
+        >
+          <GripVertical className="h-3.5 w-3.5" />
+        </span>
+      )}
+
       {/* Google Tasks circular checkbox */}
       <button
         ref={checkboxRef}
@@ -55,7 +76,9 @@ export function TaskRow({
         }
         onClick={(e) => {
           e.stopPropagation();
-          onToggleComplete(checkboxRef.current, rowRef.current);
+          if (!isOverlay) {
+            onToggleComplete(checkboxRef.current, rowRef.current);
+          }
         }}
         className={cn(
           "mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border-[1.75px] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -74,7 +97,7 @@ export function TaskRow({
       </button>
 
       {/* Title, details, due chip */}
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 pl-0.5">
         <p
           className={cn(
             "break-words text-sm leading-5",
@@ -126,7 +149,7 @@ export function TaskRow({
               aria-label={`Delete "${task.title}"`}
               onClick={(e) => {
                 e.stopPropagation();
-                onDelete();
+                if (!isOverlay) onDelete();
               }}
               className="rounded-full p-1 text-muted-foreground opacity-0 transition-all hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100"
             >
@@ -137,7 +160,7 @@ export function TaskRow({
               aria-label={task.starred ? `Unstar "${task.title}"` : `Star "${task.title}"`}
               onClick={(e) => {
                 e.stopPropagation();
-                onToggleStar();
+                if (!isOverlay) onToggleStar();
               }}
               className={cn(
                 "rounded-full p-1 transition-all hover:bg-background/80",

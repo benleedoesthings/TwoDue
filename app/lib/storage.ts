@@ -394,3 +394,137 @@ export function updatePreferences(patch: Partial<TwoDuePreferences>): TwoDueStat
 
   return saveState(state);
 }
+
+export function reorderLists(orderedVisibleListIds: string[]): TwoDueState {
+  const current = loadState();
+  const sorted = [...current.lists].sort((a, b) => a.order - b.order);
+  const visibleLists = sorted.filter((l) => l.visibleOnBoard);
+  const visibleMap = new Map(visibleLists.map((l) => [l.id, l]));
+
+  const orderedQueue: TaskList[] = [];
+  const usedIds = new Set<string>();
+  for (const id of orderedVisibleListIds) {
+    const found = visibleMap.get(id);
+    if (found && !usedIds.has(id)) {
+      orderedQueue.push(found);
+      usedIds.add(id);
+    }
+  }
+  // Defensive guard: never drop a visible list omitted from orderedVisibleListIds
+  for (const list of visibleLists) {
+    if (!usedIds.has(list.id)) {
+      orderedQueue.push(list);
+    }
+  }
+
+  let visibleCursor = 0;
+  const reordered = sorted.map((list) => {
+    if (!list.visibleOnBoard) return list;
+    return orderedQueue[visibleCursor++] ?? list;
+  });
+
+  const normalized = reordered.map((list, index) => ({ ...list, order: index }));
+  return saveState({ ...current, lists: normalized });
+}
+
+function reorderListTasksSlice(
+  allListTasks: TaskItem[],
+  orderedActiveTaskIds: string[],
+): TaskItem[] {
+  const sorted = [...allListTasks].sort((a, b) => a.order - b.order);
+  const idSet = new Set(orderedActiveTaskIds);
+  const taskMap = new Map(sorted.map((t) => [t.id, t]));
+
+  const orderedQueue: TaskItem[] = [];
+  const queuedIds = new Set<string>();
+  for (const id of orderedActiveTaskIds) {
+    const task = taskMap.get(id);
+    if (task && !queuedIds.has(id)) {
+      orderedQueue.push(task);
+      queuedIds.add(id);
+    }
+  }
+
+  let cursor = 0;
+  const reordered = sorted.map((task) => {
+    if (!idSet.has(task.id)) return task;
+    return orderedQueue[cursor++] ?? task;
+  });
+
+  return reordered.map((task, index) => ({ ...task, order: index }));
+}
+
+export function reorderTasksInList(
+  listId: string,
+  orderedActiveTaskIds: string[],
+): TwoDueState {
+  const current = loadState();
+  const listTasks = current.tasks.filter((t) => t.listId === listId);
+  if (listTasks.length === 0) return current;
+
+  const updatedById = new Map(
+    reorderListTasksSlice(listTasks, orderedActiveTaskIds).map((t) => [t.id, t]),
+  );
+
+  const tasks = current.tasks.map((task) => updatedById.get(task.id) ?? task);
+  return saveState({ ...current, tasks });
+}
+
+export function moveTask(
+  taskId: string,
+  targetListId: string,
+  orderedTargetActiveTaskIds: string[],
+): TwoDueState {
+  const current = loadState();
+  const movingTask = current.tasks.find((t) => t.id === taskId);
+  if (!movingTask || movingTask.completed) return current;
+
+  if (movingTask.listId === targetListId) {
+    return reorderTasksInList(targetListId, orderedTargetActiveTaskIds);
+  }
+
+  const targetListExists = current.lists.some((l) => l.id === targetListId);
+  if (!targetListExists) return current;
+
+  const sourceListId = movingTask.listId;
+  const movedTask: TaskItem = { ...movingTask, listId: targetListId };
+
+  // Normalize source list remaining tasks
+  const sourceRemaining = current.tasks
+    .filter((t) => t.listId === sourceListId && t.id !== taskId)
+    .sort((a, b) => a.order - b.order)
+    .map((t, index) => ({ ...t, order: index }));
+
+  // Build target list with movedTask inserted cleanly at its requested position
+  const existingTargetSorted = current.tasks
+    .filter((t) => t.listId === targetListId)
+    .sort((a, b) => a.order - b.order);
+
+  const requestedIds = orderedTargetActiveTaskIds.includes(taskId)
+    ? orderedTargetActiveTaskIds
+    : [...orderedTargetActiveTaskIds, taskId];
+
+  // Put movedTask into active slot sequence (before any completed tasks)
+  const targetWithMoved = [...existingTargetSorted];
+  const firstCompletedIndex = targetWithMoved.findIndex((t) => t.completed);
+  if (firstCompletedIndex === -1) {
+    targetWithMoved.push(movedTask);
+  } else {
+    targetWithMoved.splice(firstCompletedIndex, 0, movedTask);
+  }
+
+  // Ensure movedTask is positioned accurately relative to requestedIds
+  const activeTargetSlice = targetWithMoved.filter((t) => !t.completed);
+  const completedTargetSlice = targetWithMoved.filter((t) => t.completed);
+  const orderedTargetActive = reorderListTasksSlice(activeTargetSlice, requestedIds);
+  const normalizedTarget = [...orderedTargetActive, ...completedTargetSlice].map(
+    (t, index) => ({ ...t, order: index }),
+  );
+
+  const updatedById = new Map<string, TaskItem>();
+  for (const t of sourceRemaining) updatedById.set(t.id, t);
+  for (const t of normalizedTarget) updatedById.set(t.id, t);
+
+  const tasks = current.tasks.map((task) => updatedById.get(task.id) ?? task);
+  return saveState({ ...current, tasks });
+}

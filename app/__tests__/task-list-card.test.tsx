@@ -2,6 +2,7 @@ import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { DragDropProvider } from "@dnd-kit/react";
 import { TaskListCard } from "~/components/tasks/task-list-card";
 import { TooltipProvider } from "~/components/ui/tooltip";
 import * as animationBus from "~/lib/animation-bus";
@@ -20,59 +21,61 @@ function Harness({ initialTasks }: { initialTasks: TaskItem[] }) {
 
   return (
     <TooltipProvider>
-      <TaskListCard
-        list={baseList}
-        tasks={tasks}
-        starredOnly={false}
-        soundEnabled={false}
-        onCreateTask={(input) => {
-          setTasks((prev) => [
-            {
-              id: `task_${Date.now()}`,
-              listId: input.listId,
-              title: input.title,
-              details: input.details,
-              dueDate: input.dueDate,
-              starred: Boolean(input.starred),
-              completed: false,
-              createdAt: new Date().toISOString(),
-              order: prev.length > 0 ? Math.min(...prev.map((t) => t.order)) - 1 : 0,
-            },
-            ...prev,
-          ]);
-        }}
-        onUpdateTask={(taskId, patch) => {
-          setTasks((prev) =>
-            prev.map((t) => (t.id === taskId ? { ...t, ...patch } : t)),
-          );
-        }}
-        onToggleTaskCompleted={(taskId) => {
-          let becameCompleted = false;
-          let taskTitle = "";
-          setTasks((prev) =>
-            prev.map((t) => {
-              if (t.id !== taskId) return t;
-              becameCompleted = !t.completed;
-              taskTitle = t.title;
-              return { ...t, completed: !t.completed };
-            }),
-          );
-          return { becameCompleted, taskTitle };
-        }}
-        onToggleTaskStarred={(taskId) => {
-          setTasks((prev) =>
-            prev.map((t) => (t.id === taskId ? { ...t, starred: !t.starred } : t)),
-          );
-        }}
-        onDeleteTask={(taskId) => {
-          setTasks((prev) => prev.filter((t) => t.id !== taskId));
-        }}
-        onClearCompleted={() => {
-          setTasks((prev) => prev.filter((t) => !t.completed));
-        }}
-        onRenameList={() => {}}
-        onDeleteList={() => {}}
-      />
+      <DragDropProvider>
+        <TaskListCard
+          list={baseList}
+          tasks={tasks}
+          starredOnly={false}
+          soundEnabled={false}
+          onCreateTask={(input) => {
+            setTasks((prev) => [
+              {
+                id: `task_${Date.now()}`,
+                listId: input.listId,
+                title: input.title,
+                details: input.details,
+                dueDate: input.dueDate,
+                starred: Boolean(input.starred),
+                completed: false,
+                createdAt: new Date().toISOString(),
+                order: prev.length > 0 ? Math.min(...prev.map((t) => t.order)) - 1 : 0,
+              },
+              ...prev,
+            ]);
+          }}
+          onUpdateTask={(taskId, patch) => {
+            setTasks((prev) =>
+              prev.map((t) => (t.id === taskId ? { ...t, ...patch } : t)),
+            );
+          }}
+          onToggleTaskCompleted={(taskId) => {
+            let becameCompleted = false;
+            let taskTitle = "";
+            setTasks((prev) =>
+              prev.map((t) => {
+                if (t.id !== taskId) return t;
+                becameCompleted = !t.completed;
+                taskTitle = t.title;
+                return { ...t, completed: !t.completed };
+              }),
+            );
+            return { becameCompleted, taskTitle };
+          }}
+          onToggleTaskStarred={(taskId) => {
+            setTasks((prev) =>
+              prev.map((t) => (t.id === taskId ? { ...t, starred: !t.starred } : t)),
+            );
+          }}
+          onDeleteTask={(taskId) => {
+            setTasks((prev) => prev.filter((t) => t.id !== taskId));
+          }}
+          onClearCompleted={() => {
+            setTasks((prev) => prev.filter((t) => !t.completed));
+          }}
+          onRenameList={() => {}}
+          onDeleteList={() => {}}
+        />
+      </DragDropProvider>
     </TooltipProvider>
   );
 }
@@ -152,5 +155,42 @@ describe("TaskListCard", () => {
     await user.click(incompleteButton);
 
     expect(triggerSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("makes non-editing active rows whole-row draggable and shows a left drag handle while editing", async () => {
+    const user = userEvent.setup();
+    const activeTask: TaskItem = {
+      id: "task_active",
+      listId: "list_1",
+      title: "Draggable task",
+      starred: false,
+      completed: false,
+      createdAt: new Date().toISOString(),
+      order: 0,
+    };
+    const completedTask: TaskItem = {
+      id: "task_done",
+      listId: "list_1",
+      title: "Finished task",
+      starred: false,
+      completed: true,
+      createdAt: new Date().toISOString(),
+      order: 1,
+    };
+
+    render(<Harness initialTasks={[activeTask, completedTask]} />);
+
+    // In normal mode, the entire row is draggable (no separate drag handle button blocking the row)
+    expect(screen.queryByRole("button", { name: 'Drag "Draggable task"' })).not.toBeInTheDocument();
+
+    // Clicking the task title opens inline edit mode with a dedicated left drag handle button
+    await user.click(screen.getByText("Draggable task"));
+    expect(screen.getByTestId("task-quick-entry-edit")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: 'Drag "Draggable task"' })).toBeInTheDocument();
+
+    // Close edit mode and expand completed section -> completed task has no drag handle
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: /completed \(1\)/i }));
+    expect(screen.queryByRole("button", { name: 'Drag "Finished task"' })).not.toBeInTheDocument();
   });
 });

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   CheckCircle2,
   ChevronDown,
+  GripVertical,
   MoreVertical,
   Pencil,
   Plus,
@@ -33,6 +34,7 @@ import { triggerStupidAnimation } from "~/lib/animation-bus";
 import { playAnimationSfx } from "~/lib/sfx";
 import { cn } from "~/lib/utils";
 import type { TaskItem, TaskList } from "~/types/todo";
+import { SortableTaskRow } from "./sortable-task-row";
 import { TaskQuickEntry } from "./task-quick-entry";
 import { TaskRow } from "./task-row";
 
@@ -42,6 +44,11 @@ export interface TaskListCardProps {
   starredOnly: boolean;
   soundEnabled: boolean;
   quickCreateNonce?: number;
+  cardRef?: (element: Element | null) => void;
+  headerHandleRef?: (element: Element | null) => void;
+  isDragging?: boolean;
+  isDropTarget?: boolean;
+  isOverlay?: boolean;
   onQuickCreateHandled?: () => void;
   onCreateTask: (input: {
     listId: string;
@@ -73,6 +80,11 @@ export function TaskListCard({
   starredOnly,
   soundEnabled,
   quickCreateNonce,
+  cardRef,
+  headerHandleRef,
+  isDragging = false,
+  isDropTarget = false,
+  isOverlay = false,
   onQuickCreateHandled,
   onCreateTask,
   onUpdateTask,
@@ -133,14 +145,38 @@ export function TaskListCard({
 
   return (
     <section
+      ref={cardRef}
       aria-label={list.name}
-      className="flex max-h-[calc(100vh-6rem)] w-[336px] shrink-0 flex-col rounded-2xl border border-border/80 bg-card shadow-xs sm:w-[356px]"
+      data-dragging={isDragging ? "true" : undefined}
+      className={cn(
+        "flex max-h-[calc(100vh-6rem)] w-[336px] shrink-0 flex-col rounded-2xl border border-border/80 bg-card shadow-xs transition-shadow sm:w-[356px]",
+        isDragging && "opacity-35",
+        isDropTarget && !isDragging && "ring-2 ring-primary/35",
+        isOverlay && "cursor-grabbing shadow-2xl ring-2 ring-primary/35 rotate-[1deg]",
+      )}
     >
       {/* Card Header */}
       <div className="flex items-center justify-between gap-2 px-4 pt-3.5 pb-1.5">
-        <h2 className="truncate text-[17px] font-semibold tracking-tight text-foreground">
-          {list.name}
-        </h2>
+        <div
+          ref={headerHandleRef}
+          aria-label={headerHandleRef ? `Drag "${list.name}" list` : undefined}
+          className={cn(
+            "group/header -ml-1.5 flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-1.5 py-1 transition-colors",
+            (headerHandleRef || isOverlay) &&
+              "cursor-grab select-none touch-none hover:bg-muted/60 active:cursor-grabbing",
+            isOverlay && "cursor-grabbing",
+          )}
+        >
+          {(headerHandleRef || isOverlay) && (
+            <GripVertical
+              aria-hidden="true"
+              className="h-4 w-4 shrink-0 text-muted-foreground/45 transition-colors group-hover/header:text-muted-foreground"
+            />
+          )}
+          <h2 className="truncate text-[17px] font-semibold tracking-tight text-foreground">
+            {list.name}
+          </h2>
+        </div>
 
         <DropdownMenu>
           <DropdownMenuTrigger
@@ -184,11 +220,11 @@ export function TaskListCard({
         </DropdownMenu>
       </div>
 
-      {/* Google Tasks signature "Add a task" button right on top */}
       <div className="px-2 pb-1">
         <button
           type="button"
           onClick={() => {
+            if (isOverlay) return;
             setEditingTaskId(null);
             setIsCreating(true);
           }}
@@ -197,13 +233,13 @@ export function TaskListCard({
           <span className="flex h-[18px] w-[18px] items-center justify-center rounded-full border-[1.75px] border-primary/80">
             <Plus className="h-3 w-3" strokeWidth={2.5} />
           </span>
-          Add a task
+          add task
         </button>
       </div>
 
       {/* Scrollable task body */}
       <div className="board-scroll flex flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-3">
-        {isCreating && (
+        {isCreating && !isOverlay && (
           <div className="mb-1">
             <TaskQuickEntry
               mode="create"
@@ -239,32 +275,33 @@ export function TaskListCard({
           </div>
         )}
 
-        {activeTasks.map((task) =>
-          editingTaskId === task.id ? (
-            <div key={task.id} className="my-0.5">
-              <TaskQuickEntry
-                mode="edit"
-                task={task}
-                onSave={(values) => onUpdateTask(task.id, values)}
-                onDelete={() => onDeleteTask(task.id)}
-                onToggleComplete={(checkboxEl, rowEl) => {
-                  setEditingTaskId(null);
-                  handleToggleComplete(task, checkboxEl, rowEl);
-                }}
-                onClose={() => setEditingTaskId(null)}
-              />
-            </div>
-          ) : (
+        {activeTasks.map((task, index) =>
+          isOverlay ? (
             <TaskRow
               key={task.id}
               task={task}
+              onEdit={() => {}}
+              onToggleComplete={() => {}}
+              onToggleStar={() => {}}
+              onDelete={() => {}}
+            />
+          ) : (
+            <SortableTaskRow
+              key={task.id}
+              task={task}
+              index={index}
+              listId={list.id}
+              isEditing={editingTaskId === task.id}
               onEdit={() => {
                 setIsCreating(false);
                 setEditingTaskId(task.id);
               }}
-              onToggleComplete={(checkboxEl, rowEl) =>
-                handleToggleComplete(task, checkboxEl, rowEl)
-              }
+              onSaveEdit={(values) => onUpdateTask(task.id, values)}
+              onCloseEdit={() => setEditingTaskId(null)}
+              onToggleComplete={(checkboxEl, rowEl) => {
+                if (editingTaskId === task.id) setEditingTaskId(null);
+                handleToggleComplete(task, checkboxEl, rowEl);
+              }}
               onToggleStar={() => onToggleTaskStarred(task.id)}
               onDelete={() => onDeleteTask(task.id)}
             />
@@ -279,7 +316,7 @@ export function TaskListCard({
             className="mt-2 border-t border-border/70 pt-2"
           >
             <CollapsibleTrigger className="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground">
-              <span>Completed ({completedTasks.length})</span>
+              <span>completed ({completedTasks.length})</span>
               <ChevronDown
                 className={cn(
                   "h-4 w-4 transition-transform duration-150",
@@ -306,35 +343,37 @@ export function TaskListCard({
       </div>
 
       {/* Rename List Dialog */}
-      <Dialog open={renameOpen} onOpenChange={setRenameOpen}>
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Rename list</DialogTitle>
-            <DialogDescription>Give this list a new name.</DialogDescription>
-          </DialogHeader>
-          <form onSubmit={submitRename} className="grid gap-4">
-            <Input
-              autoFocus
-              value={renameValue}
-              onChange={(e) => setRenameValue(e.target.value)}
-              placeholder="List name"
-              aria-label="List name"
-            />
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => setRenameOpen(false)}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" disabled={!renameValue.trim()}>
-                Save
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      {!isOverlay && (
+        <Dialog open={renameOpen} onOpenChange={setRenameOpen}>
+          <DialogContent className="sm:max-w-sm">
+            <DialogHeader>
+              <DialogTitle>Rename list</DialogTitle>
+              <DialogDescription>Give this list a new name.</DialogDescription>
+            </DialogHeader>
+            <form onSubmit={submitRename} className="grid gap-4">
+              <Input
+                autoFocus
+                value={renameValue}
+                onChange={(e) => setRenameValue(e.target.value)}
+                placeholder="List name"
+                aria-label="List name"
+              />
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => setRenameOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={!renameValue.trim()}>
+                  Save
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+      )}
     </section>
   );
 }

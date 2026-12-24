@@ -7,7 +7,10 @@ import {
   deleteList,
   deleteTask,
   loadState,
+  moveTask,
   renameList,
+  reorderLists,
+  reorderTasksInList,
   toggleListVisibility,
   toggleTaskCompleted,
   toggleTaskStarred,
@@ -99,5 +102,74 @@ describe("storage", () => {
     const { preferences } = loadState();
     expect(preferences.soundEnabled).toBe(false);
     expect(preferences.theme).toBe("dark");
+  });
+
+  it("reorders visible lists while preserving hidden lists in their slots", () => {
+    const { list: third } = createList("Third");
+    const { list: hidden } = createList("Hidden");
+    toggleListVisibility(hidden.id);
+    const { list: fourth } = createList("Fourth");
+
+    const before = [...loadState().lists].sort((a, b) => a.order - b.order);
+    const firstId = before[0].id;
+    const secondId = before[1].id;
+
+    // Reverse visible lists: [fourth, third, second, first] while hidden stays at index 3
+    reorderLists([fourth.id, third.id, secondId, firstId]);
+
+    const after = [...loadState().lists].sort((a, b) => a.order - b.order);
+    expect(after.map((l) => l.id)).toEqual([
+      fourth.id,
+      third.id,
+      secondId,
+      hidden.id,
+      firstId,
+    ]);
+    expect(after.map((l) => l.order)).toEqual([0, 1, 2, 3, 4]);
+  });
+
+  it("reorders active tasks inside a list while preserving completed and filtered-out tasks", () => {
+    const listId = createList("Sortable Tasks").list.id;
+    const t1 = createTask({ listId, title: "T1", starred: true }).task;
+    const t2 = createTask({ listId, title: "T2", starred: false }).task;
+    const t3 = createTask({ listId, title: "T3", starred: true }).task;
+    const done = createTask({ listId, title: "Done" }).task;
+    toggleTaskCompleted(done.id);
+
+    // Creation inserts at top so sorted order is [done, t3, t2, t1]
+    // Reorder only starred active tasks [t1, t3] -> slots of t3 and t1 swap while done & t2 stay put
+    reorderTasksInList(listId, [t1.id, t3.id]);
+
+    const after = loadState()
+      .tasks.filter((t) => t.listId === listId)
+      .sort((a, b) => a.order - b.order);
+
+    expect(after.map((t) => t.id)).toEqual([done.id, t1.id, t2.id, t3.id]);
+    expect(after.map((t) => t.order)).toEqual([0, 1, 2, 3]);
+  });
+
+  it("moves an active task across lists at a specific index and normalizes both lists", () => {
+    const listA = createList("List A").list.id;
+    const listB = createList("List B").list.id;
+    const a1 = createTask({ listId: listA, title: "A1" }).task;
+    const a2 = createTask({ listId: listA, title: "A2" }).task;
+    const b1 = createTask({ listId: listB, title: "B1" }).task;
+    const b2 = createTask({ listId: listB, title: "B2" }).task;
+
+    // Move a2 between b2 (top) and b1 (bottom) in List B
+    moveTask(a2.id, listB, [b2.id, a2.id, b1.id]);
+
+    const state = loadState();
+    const tasksA = state.tasks
+      .filter((t) => t.listId === listA)
+      .sort((a, b) => a.order - b.order);
+    const tasksB = state.tasks
+      .filter((t) => t.listId === listB)
+      .sort((a, b) => a.order - b.order);
+
+    expect(tasksA.map((t) => t.id)).toEqual([a1.id]);
+    expect(tasksA.map((t) => t.order)).toEqual([0]);
+    expect(tasksB.map((t) => t.id)).toEqual([b2.id, a2.id, b1.id]);
+    expect(tasksB.map((t) => t.order)).toEqual([0, 1, 2]);
   });
 });

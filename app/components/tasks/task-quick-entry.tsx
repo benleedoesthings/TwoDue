@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Calendar, Check, Star, Trash2, X } from "lucide-react";
+import { Calendar, Check, GripVertical, Star, Trash2, X } from "lucide-react";
 import { cn } from "~/lib/utils";
 import type { TaskItem } from "~/types/todo";
 
@@ -43,6 +43,8 @@ interface CreateQuickEntryProps extends BaseQuickEntryProps {
 interface EditQuickEntryProps extends BaseQuickEntryProps {
   mode: "edit";
   task: TaskItem;
+  dragHandleRef?: (element: Element | null) => void;
+  isDragging?: boolean;
   onSave: (values: {
     title: string;
     details?: string;
@@ -70,6 +72,10 @@ export function TaskQuickEntry(props: TaskQuickEntryProps) {
   const titleInputRef = useRef<HTMLInputElement | null>(null);
   const detailsRef = useRef<HTMLTextAreaElement | null>(null);
   const didCancelOrCommitRef = useRef(false);
+  const isDraggingRef = useRef(false);
+  const isPointerDownOnHandleRef = useRef(false);
+
+  isDraggingRef.current = Boolean(isEdit && props.isDragging);
 
   useEffect(() => {
     titleInputRef.current?.focus();
@@ -77,6 +83,20 @@ export function TaskQuickEntry(props: TaskQuickEntryProps) {
       const len = titleInputRef.current.value.length;
       titleInputRef.current.setSelectionRange(len, len);
     }
+  }, [isEdit]);
+
+  // Reset handle pointer flag on pointer release anywhere in window
+  useEffect(() => {
+    if (!isEdit) return;
+    const clearHandlePointer = () => {
+      isPointerDownOnHandleRef.current = false;
+    };
+    window.addEventListener("pointerup", clearHandlePointer);
+    window.addEventListener("pointercancel", clearHandlePointer);
+    return () => {
+      window.removeEventListener("pointerup", clearHandlePointer);
+      window.removeEventListener("pointercancel", clearHandlePointer);
+    };
   }, [isEdit]);
 
   // Auto-size details textarea smoothly
@@ -87,8 +107,29 @@ export function TaskQuickEntry(props: TaskQuickEntryProps) {
     el.style.height = `${Math.max(20, el.scrollHeight)}px`;
   }, [details]);
 
+  const flushDirtyEdit = () => {
+    if (props.mode !== "edit") return;
+    const nextTitle = title.trim() || props.task.title;
+    const nextDetails = details.trim() || undefined;
+    const nextDueDate = dueDate || undefined;
+    const isDirty =
+      nextTitle !== props.task.title ||
+      nextDetails !== props.task.details ||
+      nextDueDate !== props.task.dueDate ||
+      starred !== props.task.starred;
+    if (isDirty) {
+      props.onSave({
+        title: nextTitle,
+        details: nextDetails,
+        dueDate: nextDueDate,
+        starred,
+      });
+    }
+  };
+
   const commitAndClose = () => {
     if (didCancelOrCommitRef.current) return;
+    if (isDraggingRef.current || isPointerDownOnHandleRef.current) return;
     didCancelOrCommitRef.current = true;
     const trimmedTitle = title.trim();
     if (trimmedTitle) {
@@ -116,6 +157,7 @@ export function TaskQuickEntry(props: TaskQuickEntryProps) {
   // Save & close when clicking anywhere outside the quick-entry row
   useEffect(() => {
     const handlePointerDown = (event: PointerEvent) => {
+      if (isDraggingRef.current || isPointerDownOnHandleRef.current) return;
       const container = containerRef.current;
       if (!container) return;
       if (!container.contains(event.target as Node)) {
@@ -168,6 +210,7 @@ export function TaskQuickEntry(props: TaskQuickEntryProps) {
   };
 
   const handleBlur = (e: React.FocusEvent<HTMLDivElement>) => {
+    if (isDraggingRef.current || isPointerDownOnHandleRef.current) return;
     const nextTarget = e.relatedTarget as Node | null;
     if (nextTarget && containerRef.current?.contains(nextTarget)) {
       return;
@@ -176,6 +219,8 @@ export function TaskQuickEntry(props: TaskQuickEntryProps) {
     window.setTimeout(() => {
       if (
         didCancelOrCommitRef.current ||
+        isDraggingRef.current ||
+        isPointerDownOnHandleRef.current ||
         !containerRef.current ||
         containerRef.current.contains(document.activeElement)
       ) {
@@ -188,14 +233,35 @@ export function TaskQuickEntry(props: TaskQuickEntryProps) {
   const today = formatLocalDate(0);
   const tomorrow = formatLocalDate(1);
   const dueMeta = dueDate ? formatDueDateLabel(dueDate) : null;
+  const showDragHandle = isEdit && Boolean(props.dragHandleRef);
 
   return (
     <div
       ref={containerRef}
       data-testid={isEdit ? "task-quick-entry-edit" : "task-quick-entry-create"}
       onBlur={handleBlur}
-      className="group relative flex gap-3 rounded-xl bg-accent/70 px-3 py-2.5 ring-1 ring-primary/25 transition-colors dark:bg-accent/55"
+      className={cn(
+        "group relative flex gap-2 rounded-xl bg-accent/70 py-2.5 pr-2.5 ring-1 ring-primary/25 transition-colors dark:bg-accent/55",
+        showDragHandle ? "pl-2" : "gap-3 px-3",
+      )}
     >
+      {/* Dedicated left drag handle while editing */}
+      {isEdit && props.dragHandleRef && (
+        <button
+          ref={props.dragHandleRef}
+          type="button"
+          aria-label={`Drag "${props.task.title}"`}
+          onPointerDown={() => {
+            isPointerDownOnHandleRef.current = true;
+            flushDirtyEdit();
+          }}
+          onClick={(e) => e.stopPropagation()}
+          className="mt-0.5 flex h-[18px] w-4 shrink-0 cursor-grab items-center justify-center rounded text-muted-foreground/70 transition-colors touch-none hover:bg-background/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
+        >
+          <GripVertical className="h-3.5 w-3.5" />
+        </button>
+      )}
+
       {/* Circular checkbox slot (live in edit mode, visual indicator in create mode) */}
       <div className="pt-0.5">
         {isEdit ? (
@@ -221,7 +287,7 @@ export function TaskQuickEntry(props: TaskQuickEntryProps) {
       </div>
 
       {/* Inline Title + Details + Quick Controls */}
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <div className={cn("flex min-w-0 flex-1 flex-col gap-1", showDragHandle && "pl-0.5")}>
         <div className="flex items-start gap-2">
           <input
             ref={titleInputRef}
