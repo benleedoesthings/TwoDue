@@ -38,7 +38,7 @@ export const ANIMATION_META: Record<AnimationId, AnimationMeta> = {
   "frog-invasion": {
     emoji: "🐸",
     label: "Frog Invasion",
-    subtitle: "Forecast: 100% chance of amphibians",
+    subtitle: "100% chance of amphibians",
     durationMs: 3200,
   },
   "flying-cow": {
@@ -68,7 +68,7 @@ export const ANIMATION_META: Record<AnimationId, AnimationMeta> = {
   "task-launch": {
     emoji: "🚀",
     label: "Task Launch",
-    subtitle: "To the moon with that chore",
+    subtitle: "To the moon!",
     durationMs: 2800,
   },
   "chicken-dance": {
@@ -98,7 +98,7 @@ export const ANIMATION_META: Record<AnimationId, AnimationMeta> = {
   "potato-approval": {
     emoji: "🥔",
     label: "Potato Approval",
-    subtitle: "The spud says nice job",
+    subtitle: "Spudtastic job",
     durationMs: 4400,
   },
   "nuclear-celebration": {
