@@ -31,6 +31,7 @@ import { Input } from "~/components/ui/input";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "~/components/ui/sheet";
 import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip";
 import type { AppOutletContext } from "~/lib/outlet-context";
+import { syncThemeColorMeta } from "~/lib/register-sw";
 import {
   STATE_CHANGE_EVENT,
   createList,
@@ -90,6 +91,7 @@ export default function AppLayout() {
       window.matchMedia("(prefers-color-scheme: dark)").matches;
     const nextDark = theme === "dark" || (theme === "system" && prefersDark);
     document.documentElement.classList.toggle("dark", nextDark);
+    syncThemeColorMeta(nextDark);
     setIsDark(nextDark);
   }, [state.preferences.theme]);
 

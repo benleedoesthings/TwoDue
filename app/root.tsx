@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import {
   isRouteErrorResponse,
   Links,
@@ -7,6 +8,11 @@ import {
   ScrollRestoration,
 } from "react-router";
 import { TooltipProvider } from "~/components/ui/tooltip";
+import {
+  THEME_COLOR_DARK,
+  THEME_COLOR_LIGHT,
+  registerServiceWorker,
+} from "~/lib/register-sw";
 import type { Route } from "./+types/root";
 import "./app.css";
 
@@ -22,6 +28,11 @@ export const links: Route.LinksFunction = () => [
     rel: "stylesheet",
     href: "https://fonts.googleapis.com/css2?family=Fredoka:wght@300..700&family=Noto+Color+Emoji&display=swap",
   },
+  { rel: "manifest", href: "/manifest.webmanifest" },
+  { rel: "icon", href: "/favicon.ico", sizes: "any" },
+  { rel: "icon", type: "image/png", href: "/favicon-192.png", sizes: "192x192" },
+  { rel: "icon", type: "image/png", href: "/favicon.png", sizes: "512x512" },
+  { rel: "apple-touch-icon", href: "/apple-touch-icon.png", sizes: "180x180" },
 ];
 
 export function Layout({ children }: { children: React.ReactNode }) {
@@ -35,12 +46,17 @@ export function Layout({ children }: { children: React.ReactNode }) {
           name="description"
           content="Do your things, see stupid things"
         />
+        <meta name="theme-color" content={THEME_COLOR_LIGHT} />
+        <meta name="mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+        <meta name="apple-mobile-web-app-title" content="TwoDue" />
         <Meta />
         <Links />
-        {/* Apply saved theme before paint to avoid flashing */}
+        {/* Apply saved theme and theme-color before paint to avoid flashing */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var raw=localStorage.getItem("twodue:v1");var theme="system";if(raw){var parsed=JSON.parse(raw);if(parsed&&parsed.preferences&&parsed.preferences.theme){theme=parsed.preferences.theme;}}var isDark=theme==="dark"||(theme==="system"&&window.matchMedia("(prefers-color-scheme: dark)").matches);if(isDark){document.documentElement.classList.add("dark");}else{document.documentElement.classList.remove("dark");}}catch(e){}})();`,
+            __html: `(function(){try{var raw=localStorage.getItem("twodue:v1");var theme="system";if(raw){var parsed=JSON.parse(raw);if(parsed&&parsed.preferences&&parsed.preferences.theme){theme=parsed.preferences.theme;}}var isDark=theme==="dark"||(theme==="system"&&window.matchMedia("(prefers-color-scheme: dark)").matches);if(isDark){document.documentElement.classList.add("dark");}else{document.documentElement.classList.remove("dark");}var meta=document.querySelector('meta[name="theme-color"]');if(meta){meta.setAttribute("content",isDark?"${THEME_COLOR_DARK}":"${THEME_COLOR_LIGHT}");}}catch(e){}})();`,
           }}
         />
       </head>
@@ -54,6 +70,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
+  useEffect(() => {
+    registerServiceWorker();
+  }, []);
+
   return <Outlet />;
 }
 
