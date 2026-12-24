@@ -16,10 +16,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>TwoDue — Seriously Stupid Tasks</title>
+        <title>TwoDue</title>
         <meta
           name="description"
-          content="A Google Tasks–inspired todo app where every completed item triggers a ridiculous animation."
+          content="Do your things, see stupid things"
         />
         <Meta />
         <Links />
