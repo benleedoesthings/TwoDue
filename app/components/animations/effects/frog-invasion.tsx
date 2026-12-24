@@ -38,11 +38,24 @@ export function FrogInvasion({ event }: { event: ActiveAnimationEvent }) {
     sprite.width = spriteSize;
     sprite.height = spriteSize;
     const spriteCtx = sprite.getContext("2d");
-    if (spriteCtx) {
+    const drawSprite = () => {
+      if (!spriteCtx) return;
+      spriteCtx.clearRect(0, 0, spriteSize, spriteSize);
       spriteCtx.textAlign = "center";
       spriteCtx.textBaseline = "middle";
-      spriteCtx.font = `72px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+      spriteCtx.font = `72px "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
       spriteCtx.fillText("🐸", spriteSize / 2, spriteSize / 2 + 2);
+    };
+    drawSprite();
+
+    let cancelled = false;
+    if (typeof document !== "undefined" && document.fonts?.load) {
+      void document.fonts
+        .load(`72px "Noto Color Emoji"`, "🐸")
+        .then(() => {
+          if (!cancelled) drawSprite();
+        })
+        .catch(() => {});
     }
 
     const count = 58;
@@ -131,7 +144,10 @@ export function FrogInvasion({ event }: { event: ActiveAnimationEvent }) {
     };
 
     rafId = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(rafId);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(rafId);
+    };
   }, [event.durationMs]);
 
   return (

@@ -89,7 +89,7 @@ describe("TaskListCard", () => {
     const user = userEvent.setup();
     render(<Harness initialTasks={[]} />);
 
-    await user.click(screen.getByRole("button", { name: /add a task/i }));
+    await user.click(screen.getByRole("button", { name: /add (a )?task/i }));
     expect(screen.getByTestId("task-quick-entry-create")).toBeInTheDocument();
 
     const titleInput = screen.getByLabelText("Task title");
