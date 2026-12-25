@@ -100,7 +100,7 @@ export function TaskRow({
       <div className="min-w-0 flex-1 pl-0.5">
         <p
           className={cn(
-            "break-words text-sm leading-5",
+            "break-words text-base leading-6",
             task.completed ? "text-muted-foreground line-through" : "text-foreground",
           )}
         >
@@ -108,7 +108,7 @@ export function TaskRow({
         </p>
 
         {task.details && (
-          <p className="mt-0.5 line-clamp-2 whitespace-pre-line break-words text-xs leading-4 text-muted-foreground">
+          <p className="mt-0.5 line-clamp-2 whitespace-pre-line break-words text-sm leading-5 text-muted-foreground">
             {task.details}
           </p>
         )}
