@@ -390,7 +390,7 @@ export function TaskQuickEntry(props: TaskQuickEntryProps) {
                 setShowDatePicker(false);
               }}
               aria-label="Due date"
-              className="h-6 rounded-md border border-border bg-background px-1.5 text-[12px] text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+              className="h-6 rounded-full border border-border bg-background px-2.5 text-[12px] font-medium text-foreground scheme-light transition-colors dark:scheme-dark"
             />
           )}
 

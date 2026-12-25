@@ -66,6 +66,7 @@
 }
 
 :root {
+  color-scheme: light;
   /* Google Tasks inspired crisp light palette */
   --background: oklch(0.975 0.006 255);
   --foreground: oklch(0.21 0.015 260);
@@ -97,6 +98,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   /* Google Tasks inspired deep slate dark palette */
   --background: oklch(0.155 0.008 260);
   --foreground: oklch(0.95 0.005 260);
