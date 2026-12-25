@@ -193,8 +193,8 @@ export default function AppLayout() {
         onOpenChange={setListsExpanded}
         className="mt-2 flex flex-col"
       >
-        <CollapsibleTrigger className="flex items-center justify-between rounded-lg px-3 py-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase hover:bg-muted/70">
-          <span>Lists</span>
+        <CollapsibleTrigger className="flex items-center justify-between rounded-lg px-3 py-1.5 text-xs font-semibold tracking-wide text-muted-foreground hover:bg-muted/70">
+          <span>lists</span>
           <ChevronDown
             className={cn(
               "h-4 w-4 transition-transform duration-150",
@@ -252,7 +252,7 @@ export default function AppLayout() {
   };
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-background">
+    <div className="flex h-dvh flex-col overflow-hidden bg-background">
       {/* Top App Bar */}
       <header className="flex h-16 shrink-0 items-center justify-between gap-2 border-b border-border/70 bg-background px-3 sm:px-4">
         <div className="flex items-center gap-2 sm:gap-3">

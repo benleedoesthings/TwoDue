@@ -113,6 +113,8 @@ export default function HomePage({ loaderData }: Route.ComponentProps) {
       .filter((l): l is TaskList => Boolean(l));
   }, [draftListOrder, listById, persistedVisibleLists]);
 
+  const isDraggingList = activeDrag?.kind === "list";
+
   const getTasksForList = (listId: string): TaskItem[] => {
     if (!draftColumns) {
       return state.tasks.filter((task) => task.listId === listId);
@@ -255,56 +257,59 @@ export default function HomePage({ loaderData }: Route.ComponentProps) {
         clearDragState();
       }}
     >
-      <div className="board-scroll flex h-full items-start gap-4 overflow-x-auto p-4 sm:p-5">
-        {visibleLists.map((list, index) => {
-          const listTasks = getTasksForList(list.id);
-          const nonce =
-            outletContext?.quickCreateRequest?.listId === list.id
-              ? outletContext.quickCreateRequest.nonce
-              : undefined;
+      <div className="board-scroll h-full overflow-y-auto overflow-x-hidden p-2 pb-6 sm:p-5">
+        <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
+          {visibleLists.map((list, index) => {
+            const listTasks = getTasksForList(list.id);
+            const nonce =
+              outletContext?.quickCreateRequest?.listId === list.id
+                ? outletContext.quickCreateRequest.nonce
+                : undefined;
 
-          return (
-            <SortableTaskListCard
-              key={list.id}
-              index={index}
-              list={list}
-              tasks={listTasks}
-              starredOnly={starredOnly}
-              soundEnabled={state.preferences.soundEnabled}
-              quickCreateNonce={nonce}
-              onQuickCreateHandled={outletContext?.clearQuickCreateRequest}
-              onCreateTask={(input) => createTask(input)}
-              onUpdateTask={(taskId, patch) => updateTask(taskId, patch)}
-              onToggleTaskCompleted={(taskId) => {
-                const result = toggleTaskCompleted(taskId);
-                return {
-                  becameCompleted: result.becameCompleted,
-                  taskTitle: result.task?.title ?? "",
-                };
-              }}
-              onToggleTaskStarred={(taskId) => toggleTaskStarred(taskId)}
-              onDeleteTask={(taskId) => deleteTask(taskId)}
-              onClearCompleted={(listId) => clearCompletedInList(listId)}
-              onRenameList={(listId, name) => renameList(listId, name)}
-              onDeleteList={(listId) => deleteList(listId)}
-            />
-          );
-        })}
+            return (
+              <SortableTaskListCard
+                key={list.id}
+                index={index}
+                list={list}
+                tasks={listTasks}
+                starredOnly={starredOnly}
+                soundEnabled={state.preferences.soundEnabled}
+                quickCreateNonce={nonce}
+                collapsedForListDrag={isDraggingList}
+                onQuickCreateHandled={outletContext?.clearQuickCreateRequest}
+                onCreateTask={(input) => createTask(input)}
+                onUpdateTask={(taskId, patch) => updateTask(taskId, patch)}
+                onToggleTaskCompleted={(taskId) => {
+                  const result = toggleTaskCompleted(taskId);
+                  return {
+                    becameCompleted: result.becameCompleted,
+                    taskTitle: result.task?.title ?? "",
+                  };
+                }}
+                onToggleTaskStarred={(taskId) => toggleTaskStarred(taskId)}
+                onDeleteTask={(taskId) => deleteTask(taskId)}
+                onClearCompleted={(listId) => clearCompletedInList(listId)}
+                onRenameList={(listId, name) => renameList(listId, name)}
+                onDeleteList={(listId) => deleteList(listId)}
+              />
+            );
+          })}
 
-        {/* Add new list column card */}
-        <button
-          type="button"
-          onClick={() => outletContext?.openCreateListDialog()}
-          className="flex h-14 w-[280px] shrink-0 items-center justify-center gap-2 rounded-2xl border border-dashed border-border bg-card/45 text-sm font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:bg-card hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <Plus className="h-4 w-4" />
-          New list
-        </button>
+          {/* Add new list card */}
+          <button
+            type="button"
+            onClick={() => outletContext?.openCreateListDialog()}
+            className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-border bg-card/45 text-sm font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:bg-card hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Plus className="h-4 w-4" />
+            New list
+          </button>
+        </div>
       </div>
 
-      <DragOverlay dropAnimation={null}>
+      <DragOverlay>
         {activeDrag?.kind === "task" ? (
-          <div className="w-[320px] sm:w-[340px]">
+          <div className="w-[calc(100vw-2.5rem)] sm:w-[400px]">
             <TaskRow
               task={taskById.get(activeDrag.task.id) ?? activeDrag.task}
               isOverlay
@@ -315,21 +320,24 @@ export default function HomePage({ loaderData }: Route.ComponentProps) {
             />
           </div>
         ) : activeDrag?.kind === "list" ? (
-          <TaskListCard
-            list={activeDrag.list}
-            tasks={getTasksForList(activeDrag.list.id)}
-            starredOnly={starredOnly}
-            soundEnabled={false}
-            isOverlay
-            onCreateTask={() => {}}
-            onUpdateTask={() => {}}
-            onToggleTaskCompleted={() => ({ becameCompleted: false, taskTitle: "" })}
-            onToggleTaskStarred={() => {}}
-            onDeleteTask={() => {}}
-            onClearCompleted={() => {}}
-            onRenameList={() => {}}
-            onDeleteList={() => {}}
-          />
+          <div className="w-[calc(100vw-1.5rem)] sm:w-[420px]">
+            <TaskListCard
+              list={activeDrag.list}
+              tasks={getTasksForList(activeDrag.list.id)}
+              starredOnly={starredOnly}
+              soundEnabled={false}
+              isOverlay
+              collapsedForListDrag
+              onCreateTask={() => {}}
+              onUpdateTask={() => {}}
+              onToggleTaskCompleted={() => ({ becameCompleted: false, taskTitle: "" })}
+              onToggleTaskStarred={() => {}}
+              onDeleteTask={() => {}}
+              onClearCompleted={() => {}}
+              onRenameList={() => {}}
+              onDeleteList={() => {}}
+            />
+          </div>
         ) : null}
       </DragOverlay>
     </DragDropProvider>

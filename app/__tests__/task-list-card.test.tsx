@@ -16,7 +16,13 @@ const baseList: TaskList = {
   order: 0,
 };
 
-function Harness({ initialTasks }: { initialTasks: TaskItem[] }) {
+function Harness({
+  initialTasks,
+  collapsedForListDrag = false,
+}: {
+  initialTasks: TaskItem[];
+  collapsedForListDrag?: boolean;
+}) {
   const [tasks, setTasks] = useState<TaskItem[]>(initialTasks);
 
   return (
@@ -27,6 +33,7 @@ function Harness({ initialTasks }: { initialTasks: TaskItem[] }) {
           tasks={tasks}
           starredOnly={false}
           soundEnabled={false}
+          collapsedForListDrag={collapsedForListDrag}
           onCreateTask={(input) => {
             setTasks((prev) => [
               {
@@ -192,5 +199,49 @@ describe("TaskListCard", () => {
     await user.keyboard("{Escape}");
     await user.click(screen.getByRole("button", { name: /completed \(1\)/i }));
     expect(screen.queryByRole("button", { name: 'Drag "Finished task"' })).not.toBeInTheDocument();
+  });
+
+  it("collapses card body and shows compact active task count when collapsedForListDrag is true", () => {
+    const activeTasks: TaskItem[] = [
+      {
+        id: "task_1",
+        listId: "list_1",
+        title: "First active",
+        starred: false,
+        completed: false,
+        createdAt: new Date().toISOString(),
+        order: 0,
+      },
+      {
+        id: "task_2",
+        listId: "list_1",
+        title: "Second active",
+        starred: false,
+        completed: false,
+        createdAt: new Date().toISOString(),
+        order: 1,
+      },
+      {
+        id: "task_3",
+        listId: "list_1",
+        title: "Already done",
+        starred: false,
+        completed: true,
+        createdAt: new Date().toISOString(),
+        order: 2,
+      },
+    ];
+
+    render(<Harness initialTasks={activeTasks} collapsedForListDrag />);
+
+    const countBadge = screen.getByTestId("collapsed-task-count");
+    expect(countBadge).toHaveTextContent("2");
+    expect(countBadge).not.toHaveClass("sm:hidden");
+
+    const addTaskButtonWrapper = screen.getByRole("button", { name: /add (a )?task/i }).parentElement;
+    expect(addTaskButtonWrapper).toHaveClass("hidden");
+
+    const taskBodyWrapper = screen.getByTestId("task-list-body");
+    expect(taskBodyWrapper).toHaveClass("hidden");
   });
 });

@@ -297,7 +297,7 @@ export function TaskQuickEntry(props: TaskQuickEntryProps) {
             onKeyDown={handleTitleKeyDown}
             placeholder="Title"
             aria-label="Task title"
-            className="w-full min-w-0 bg-transparent text-sm font-medium leading-5 text-foreground placeholder:text-muted-foreground/75 focus:outline-none"
+            className="w-full min-w-0 bg-transparent text-base font-medium leading-5 text-foreground placeholder:text-muted-foreground/75 focus:outline-none sm:text-sm"
           />
 
           <button
@@ -325,7 +325,7 @@ export function TaskQuickEntry(props: TaskQuickEntryProps) {
           onKeyDown={handleDetailsKeyDown}
           placeholder="Details"
           aria-label="Task details"
-          className="w-full resize-none overflow-hidden bg-transparent text-xs leading-4 text-muted-foreground placeholder:text-muted-foreground/70 focus:outline-none"
+          className="w-full resize-none overflow-hidden bg-transparent text-sm leading-4 text-muted-foreground placeholder:text-muted-foreground/70 focus:outline-none sm:text-xs"
         />
 
         {/* Google Tasks–style compact chips bar */}

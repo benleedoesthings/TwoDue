@@ -49,6 +49,7 @@ export interface TaskListCardProps {
   isDragging?: boolean;
   isDropTarget?: boolean;
   isOverlay?: boolean;
+  collapsedForListDrag?: boolean;
   onQuickCreateHandled?: () => void;
   onCreateTask: (input: {
     listId: string;
@@ -85,6 +86,7 @@ export function TaskListCard({
   isDragging = false,
   isDropTarget = false,
   isOverlay = false,
+  collapsedForListDrag = false,
   onQuickCreateHandled,
   onCreateTask,
   onUpdateTask,
@@ -149,14 +151,19 @@ export function TaskListCard({
       aria-label={list.name}
       data-dragging={isDragging ? "true" : undefined}
       className={cn(
-        "flex max-h-[calc(100vh-6rem)] w-[336px] shrink-0 flex-col rounded-2xl border border-border/80 bg-card shadow-xs transition-shadow sm:w-[356px]",
+        "flex w-full min-w-0 flex-col rounded-2xl border border-border/80 bg-card shadow-xs transition-shadow",
         isDragging && "opacity-35",
         isDropTarget && !isDragging && "ring-2 ring-primary/35",
-        isOverlay && "cursor-grabbing shadow-2xl ring-2 ring-primary/35 rotate-[1deg]",
+        isOverlay && "cursor-grabbing shadow-2xl ring-2 ring-primary/35 sm:rotate-[1deg]",
       )}
     >
       {/* Card Header */}
-      <div className="flex items-center justify-between gap-2 px-4 pt-3.5 pb-1.5">
+      <div
+        className={cn(
+          "flex items-center justify-between gap-2 px-4",
+          collapsedForListDrag ? "py-2.5" : "pt-3.5 pb-1.5",
+        )}
+      >
         <div
           ref={headerHandleRef}
           aria-label={headerHandleRef ? `Drag "${list.name}" list` : undefined}
@@ -177,6 +184,15 @@ export function TaskListCard({
             {list.name}
           </h2>
         </div>
+
+        {collapsedForListDrag && (
+          <span
+            data-testid="collapsed-task-count"
+            className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground"
+          >
+            {activeTasks.length}
+          </span>
+        )}
 
         <DropdownMenu>
           <DropdownMenuTrigger
@@ -220,7 +236,7 @@ export function TaskListCard({
         </DropdownMenu>
       </div>
 
-      <div className="px-2 pb-1">
+      <div className={cn("px-2 pb-1", collapsedForListDrag && "hidden")}>
         <button
           type="button"
           onClick={() => {
@@ -237,8 +253,14 @@ export function TaskListCard({
         </button>
       </div>
 
-      {/* Scrollable task body */}
-      <div className="board-scroll flex flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-3">
+      {/* Task body */}
+      <div
+        data-testid="task-list-body"
+        className={cn(
+          "flex flex-1 flex-col gap-0.5 px-2 pb-3",
+          collapsedForListDrag && "hidden",
+        )}
+      >
         {isCreating && !isOverlay && (
           <div className="mb-1">
             <TaskQuickEntry
