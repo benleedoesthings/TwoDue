@@ -1,7 +1,7 @@
 import { useSortable } from "@dnd-kit/react/sortable";
 import { cn } from "~/lib/utils";
 import type { TaskItem } from "~/types/todo";
-import { TaskQuickEntry } from "./task-quick-entry";
+import { TaskQuickEntry, type TaskQuickEntrySaveValues } from "./task-quick-entry";
 import { TaskRow } from "./task-row";
 
 export interface SortableTaskRowProps {
@@ -10,12 +10,7 @@ export interface SortableTaskRowProps {
   listId: string;
   isEditing: boolean;
   onEdit: () => void;
-  onSaveEdit: (values: {
-    title: string;
-    details?: string;
-    dueDate?: string;
-    starred: boolean;
-  }) => void;
+  onSaveEdit: (values: TaskQuickEntrySaveValues) => void;
   onCloseEdit: () => void;
   onToggleComplete: (checkboxEl: HTMLElement | null, rowEl: HTMLElement | null) => void;
   onToggleStar: () => void;

@@ -172,4 +172,113 @@ describe("storage", () => {
     expect(tasksB.map((t) => t.id)).toEqual([b2.id, a2.id, b1.id]);
     expect(tasksB.map((t) => t.order)).toEqual([0, 1, 2]);
   });
+
+  it("persists dueTime and recurrence, and clears them if dueDate is cleared", () => {
+    const listId = createList("Scheduled").list.id;
+    const { task } = createTask({
+      listId,
+      title: "Morning standup",
+      dueDate: "2026-12-25",
+      dueTime: "09:30",
+      recurrence: {
+        interval: 1,
+        frequency: "week",
+        weekdays: [1, 3, 5],
+        end: { kind: "never" },
+        completedCount: 0,
+      },
+    });
+
+    expect(task.dueDate).toBe("2026-12-25");
+    expect(task.dueTime).toBe("09:30");
+    expect(task.recurrence?.frequency).toBe("week");
+    expect(task.recurrence?.weekdays).toEqual([1, 3, 5]);
+
+    updateTask(task.id, { dueDate: undefined });
+    const cleared = loadState().tasks.find((t) => t.id === task.id);
+    expect(cleared?.dueDate).toBeUndefined();
+    expect(cleared?.dueTime).toBeUndefined();
+    expect(cleared?.recurrence).toBeUndefined();
+  });
+
+  it("completes a recurring task into Completed and spawns the next occurrence in place advancing from scheduled dueDate", () => {
+    const listId = createList("Habits").list.id;
+    const bottom = createTask({ listId, title: "Bottom" }).task;
+    const recurring = createTask({
+      listId,
+      title: "Take vitamins",
+      details: "With water",
+      dueDate: "2026-12-20", // Overdue — should still advance from scheduled date (Dec 20 -> Dec 21)
+      dueTime: "08:00",
+      starred: true,
+      recurrence: {
+        interval: 1,
+        frequency: "day",
+        end: { kind: "afterCount", count: 2 },
+        completedCount: 0,
+      },
+    }).task;
+    const top = createTask({ listId, title: "Top" }).task;
+
+    // 1st completion: logs completed occurrence + spawns 2nd occurrence at same order
+    const firstComplete = toggleTaskCompleted(recurring.id);
+    expect(firstComplete.becameCompleted).toBe(true);
+    expect(firstComplete.task?.completed).toBe(true);
+    expect(firstComplete.spawnedTask).toBeDefined();
+    expect(firstComplete.spawnedTask?.dueDate).toBe("2026-12-21");
+    expect(firstComplete.spawnedTask?.dueTime).toBe("08:00");
+    expect(firstComplete.spawnedTask?.starred).toBe(true);
+    expect(firstComplete.spawnedTask?.order).toBe(recurring.order);
+    expect(firstComplete.spawnedTask?.recurrence?.completedCount).toBe(1);
+
+    const activeOrder = loadState()
+      .tasks.filter((t) => t.listId === listId && !t.completed)
+      .sort((a, b) => a.order - b.order)
+      .map((t) => t.title);
+    expect(activeOrder).toEqual([top.title, "Take vitamins", bottom.title]);
+
+    // 2nd completion hits afterCount = 2 -> no 3rd occurrence spawned
+    const secondComplete = toggleTaskCompleted(firstComplete.spawnedTask!.id);
+    expect(secondComplete.becameCompleted).toBe(true);
+    expect(secondComplete.spawnedTask).toBeUndefined();
+
+    const remainingActive = loadState().tasks.filter(
+      (t) => t.listId === listId && !t.completed && t.title === "Take vitamins",
+    );
+    const completedCopies = loadState().tasks.filter(
+      (t) => t.listId === listId && t.completed && t.title === "Take vitamins",
+    );
+    expect(remainingActive).toHaveLength(0);
+    expect(completedCopies).toHaveLength(2);
+  });
+
+  it("unchecking a completed recurring task removes its untouched spawned successor without duplicating the series", () => {
+    const listId = createList("Undo Test").list.id;
+    const { task } = createTask({
+      listId,
+      title: "Water plants",
+      dueDate: "2026-12-25",
+      recurrence: {
+        interval: 3,
+        frequency: "day",
+        end: { kind: "never" },
+        completedCount: 0,
+      },
+    });
+
+    const completed = toggleTaskCompleted(task.id);
+    expect(completed.spawnedTask?.dueDate).toBe("2026-12-28");
+
+    // Immediately uncheck the completed occurrence
+    const undone = toggleTaskCompleted(task.id);
+    expect(undone.becameCompleted).toBe(false);
+    expect(undone.task?.completed).toBe(false);
+    expect(undone.task?.dueDate).toBe("2026-12-25");
+    expect(undone.task?.recurrence?.completedCount).toBe(0);
+
+    const allInList = loadState().tasks.filter((t) => t.listId === listId);
+    expect(allInList).toHaveLength(1);
+    expect(allInList[0].id).toBe(task.id);
+  });
 });
+

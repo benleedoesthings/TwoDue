@@ -6,6 +6,7 @@ import { DragDropProvider } from "@dnd-kit/react";
 import { TaskListCard } from "~/components/tasks/task-list-card";
 import { TooltipProvider } from "~/components/ui/tooltip";
 import * as animationBus from "~/lib/animation-bus";
+import { computeNextOccurrenceDate } from "~/lib/recurrence";
 import type { TaskItem, TaskList } from "~/types/todo";
 
 const baseList: TaskList = {
@@ -37,11 +38,13 @@ function Harness({
           onCreateTask={(input) => {
             setTasks((prev) => [
               {
-                id: `task_${Date.now()}`,
+                id: `task_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
                 listId: input.listId,
                 title: input.title,
                 details: input.details,
                 dueDate: input.dueDate,
+                dueTime: input.dueTime,
+                recurrence: input.recurrence,
                 starred: Boolean(input.starred),
                 completed: false,
                 createdAt: new Date().toISOString(),
@@ -58,14 +61,34 @@ function Harness({
           onToggleTaskCompleted={(taskId) => {
             let becameCompleted = false;
             let taskTitle = "";
-            setTasks((prev) =>
-              prev.map((t) => {
-                if (t.id !== taskId) return t;
-                becameCompleted = !t.completed;
-                taskTitle = t.title;
-                return { ...t, completed: !t.completed };
-              }),
-            );
+            setTasks((prev) => {
+              const target = prev.find((t) => t.id === taskId);
+              if (!target) return prev;
+              becameCompleted = !target.completed;
+              taskTitle = target.title;
+              if (!target.completed && target.recurrence && target.dueDate) {
+                const nextDue = computeNextOccurrenceDate(target.dueDate, target.recurrence);
+                const nextList = prev.map((t) =>
+                  t.id === taskId ? { ...t, completed: true } : t,
+                );
+                if (nextDue) {
+                  nextList.push({
+                    ...target,
+                    id: `task_spawned_${Date.now()}`,
+                    dueDate: nextDue,
+                    completed: false,
+                    recurrence: {
+                      ...target.recurrence,
+                      completedCount: target.recurrence.completedCount + 1,
+                    },
+                  });
+                }
+                return nextList;
+              }
+              return prev.map((t) =>
+                t.id === taskId ? { ...t, completed: !t.completed } : t,
+              );
+            });
             return { becameCompleted, taskTitle };
           }}
           onToggleTaskStarred={(taskId) => {
@@ -244,4 +267,84 @@ describe("TaskListCard", () => {
     const taskBodyWrapper = screen.getByTestId("task-list-body");
     expect(taskBodyWrapper).toHaveClass("hidden");
   });
+
+  it("opens the Date & Repeat dialog without closing quick-entry and saves date, time, and recurrence", async () => {
+    const user = userEvent.setup();
+    render(<Harness initialTasks={[]} />);
+
+    await user.click(screen.getByRole("button", { name: /add (a )?task/i }));
+    const titleInput = screen.getByLabelText("Task title");
+    await user.type(titleInput, "Stretch break");
+
+    // Open Date & Repeat dialog
+    await user.click(screen.getByRole("button", { name: /pick due date/i }));
+    expect(await screen.findByTestId("task-schedule-dialog")).toBeInTheDocument();
+    // Quick-entry row must remain open underneath the portaled dialog
+    expect(screen.getByTestId("task-quick-entry-create")).toBeInTheDocument();
+
+    // Set a custom time
+    const timeInput = screen.getByLabelText("Due time");
+    await user.type(timeInput, "9:15 AM");
+
+    // Enable repeat and configure "After 5 occurrences"
+    await user.click(screen.getByRole("button", { name: /does not repeat/i }));
+    expect(screen.getByTestId("recurrence-settings")).toBeInTheDocument();
+
+    const intervalInput = screen.getByLabelText("Repeat interval");
+    await user.clear(intervalInput);
+    await user.type(intervalInput, "2");
+
+    const countInput = screen.getByLabelText("Number of occurrences");
+    await user.clear(countInput);
+    await user.type(countInput, "5");
+
+    // Confirm schedule dialog
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    await waitFor(() => {
+      expect(screen.queryByTestId("task-schedule-dialog")).not.toBeInTheDocument();
+    });
+
+    // Quick-entry row is still open with formatted due date + time chip and repeat icon
+    expect(screen.getByTestId("task-quick-entry-create")).toBeInTheDocument();
+    expect(screen.getByText(/9:15 AM/)).toBeInTheDocument();
+
+    // Submit task with Enter
+    await user.keyboard("{Enter}");
+    expect(await screen.findByText("Stretch break")).toBeInTheDocument();
+    expect(screen.getByLabelText(/Every 2 days, 5 times/i)).toBeInTheDocument();
+  });
+
+  it("completing a recurring task fires animation, logs to Completed (1), and spawns next occurrence", async () => {
+    const user = userEvent.setup();
+    const triggerSpy = vi.spyOn(animationBus, "triggerStupidAnimation");
+
+    const recurringTask: TaskItem = {
+      id: "task_recur_1",
+      listId: "list_1",
+      title: "Feed ducks",
+      dueDate: "2026-12-25",
+      dueTime: "09:00",
+      recurrence: {
+        interval: 1,
+        frequency: "day",
+        end: { kind: "never" },
+        completedCount: 0,
+      },
+      starred: false,
+      completed: false,
+      createdAt: new Date().toISOString(),
+      order: 0,
+    };
+
+    render(<Harness initialTasks={[recurringTask]} />);
+
+    await user.click(screen.getByRole("button", { name: /mark "feed ducks" as completed/i }));
+    expect(triggerSpy).toHaveBeenCalledTimes(1);
+
+    // Completed (1) appears AND the next occurrence ("Feed ducks") stays active with next day's date
+    expect(await screen.findByRole("button", { name: /completed \(1\)/i })).toBeInTheDocument();
+    expect(screen.getByText("Feed ducks")).toBeInTheDocument();
+    expect(screen.getByText(/9:00 AM/)).toBeInTheDocument();
+  });
 });
+

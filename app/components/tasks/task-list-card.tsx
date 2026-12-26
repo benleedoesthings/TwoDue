@@ -33,7 +33,7 @@ import { Input } from "~/components/ui/input";
 import { triggerStupidAnimation } from "~/lib/animation-bus";
 import { playAnimationSfx } from "~/lib/sfx";
 import { cn } from "~/lib/utils";
-import type { TaskItem, TaskList } from "~/types/todo";
+import type { TaskItem, TaskList, TaskRecurrence } from "~/types/todo";
 import { SortableTaskRow } from "./sortable-task-row";
 import { TaskQuickEntry } from "./task-quick-entry";
 import { TaskRow } from "./task-row";
@@ -56,11 +56,20 @@ export interface TaskListCardProps {
     title: string;
     details?: string;
     dueDate?: string;
+    dueTime?: string;
+    recurrence?: TaskRecurrence;
     starred?: boolean;
   }) => void;
   onUpdateTask: (
     taskId: string,
-    patch: { title?: string; details?: string; dueDate?: string; starred?: boolean },
+    patch: {
+      title?: string;
+      details?: string;
+      dueDate?: string;
+      dueTime?: string;
+      recurrence?: TaskRecurrence;
+      starred?: boolean;
+    },
   ) => void;
   onToggleTaskCompleted: (taskId: string) => { becameCompleted: boolean; taskTitle: string };
   onToggleTaskStarred: (taskId: string) => void;
