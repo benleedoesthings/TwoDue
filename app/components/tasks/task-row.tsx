@@ -6,6 +6,7 @@ import type { TaskItem } from "~/types/todo";
 
 interface TaskRowProps {
   task: TaskItem;
+  now?: Date;
   isDraggable?: boolean;
   isOverlay?: boolean;
   onEdit: () => void;
@@ -16,6 +17,7 @@ interface TaskRowProps {
 
 export function TaskRow({
   task,
+  now,
   isDraggable = false,
   isOverlay = false,
   onEdit,
@@ -25,9 +27,9 @@ export function TaskRow({
 }: TaskRowProps) {
   const rowRef = useRef<HTMLDivElement | null>(null);
   const checkboxRef = useRef<HTMLButtonElement | null>(null);
-  const dueMeta = task.dueDate ? formatDueLabel(task.dueDate, task.dueTime) : null;
+  const dueMeta = task.dueDate ? formatDueLabel(task.dueDate, task.dueTime, now) : null;
   const recurrenceSummary = task.recurrence
-    ? formatRecurrenceSummary(task.recurrence, task.dueDate)
+    ? formatRecurrenceSummary(task.recurrence, task.dueDate, now)
     : undefined;
   const showGrip = !task.completed && (isDraggable || isOverlay);
 

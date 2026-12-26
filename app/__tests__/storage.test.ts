@@ -280,5 +280,37 @@ describe("storage", () => {
     expect(allInList).toHaveLength(1);
     expect(allInList[0].id).toBe(task.id);
   });
+
+  it("preserves an edited spawned successor on uncheck and restores the old item as non-recurring", () => {
+    const listId = createList("Preserve Edits").list.id;
+    const { task } = createTask({
+      listId,
+      title: "Pay rent",
+      dueDate: "2026-12-25",
+      recurrence: {
+        interval: 1,
+        frequency: "month",
+        monthly: { kind: "dayOfMonth", day: 25 },
+        end: { kind: "never" },
+        completedCount: 0,
+      },
+    });
+
+    const completed = toggleTaskCompleted(task.id);
+    const successor = completed.spawnedTask!;
+    updateTask(successor.id, { title: "Pay rent (new amount)", details: "$2100" });
+
+    // Unchecking the old completed occurrence must NOT delete the edited successor
+    const undone = toggleTaskCompleted(task.id);
+    expect(undone.task?.completed).toBe(false);
+    expect(undone.task?.recurrence).toBeUndefined();
+
+    const tasks = loadState().tasks.filter((t) => t.listId === listId);
+    expect(tasks).toHaveLength(2);
+    const keptSuccessor = tasks.find((t) => t.id === successor.id);
+    expect(keptSuccessor?.title).toBe("Pay rent (new amount)");
+    expect(keptSuccessor?.details).toBe("$2100");
+    expect(keptSuccessor?.recurrence?.frequency).toBe("month");
+  });
 });
 

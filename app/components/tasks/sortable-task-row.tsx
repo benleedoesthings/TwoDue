@@ -6,6 +6,7 @@ import { TaskRow } from "./task-row";
 
 export interface SortableTaskRowProps {
   task: TaskItem;
+  now?: Date;
   index: number;
   listId: string;
   isEditing: boolean;
@@ -19,6 +20,7 @@ export interface SortableTaskRowProps {
 
 export function SortableTaskRow({
   task,
+  now,
   index,
   listId,
   isEditing,
@@ -48,6 +50,7 @@ export function SortableTaskRow({
         <TaskQuickEntry
           mode="edit"
           task={task}
+          now={now}
           dragHandleRef={handleRef}
           isDragging={isDragging}
           onSave={onSaveEdit}
@@ -58,6 +61,7 @@ export function SortableTaskRow({
       ) : (
         <TaskRow
           task={task}
+          now={now}
           isDraggable
           onEdit={onEdit}
           onToggleComplete={onToggleComplete}

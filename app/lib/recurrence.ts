@@ -127,16 +127,23 @@ export const TIME_PRESETS: readonly TimePreset[] = Array.from({ length: 48 }, (_
   return { value, label: formatTimeLabel(value) };
 });
 
+const SHORT_DATE_FMT = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+});
+
+const SHORT_DATE_YEAR_FMT = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+});
+
 export function formatShortDateLabel(dateStr: string, now = new Date()): string {
   const parsed = parseLocalDate(dateStr);
   if (!parsed) return dateStr;
-  const sameYear = parsed.getFullYear() === now.getFullYear();
-  return parsed.toLocaleDateString(
-    undefined,
-    sameYear
-      ? { month: "short", day: "numeric" }
-      : { month: "short", day: "numeric", year: "numeric" },
-  );
+  return parsed.getFullYear() === now.getFullYear()
+    ? SHORT_DATE_FMT.format(parsed)
+    : SHORT_DATE_YEAR_FMT.format(parsed);
 }
 
 export function formatDueLabel(
@@ -188,7 +195,10 @@ export function serializeMonthlyPattern(pattern: MonthlyPattern): string {
   return `nth:${pattern.ordinal}:${pattern.weekday}`;
 }
 
-export function getMonthlyPatternOptions(dateStr: string): MonthlyPatternOption[] {
+export function getMonthlyPatternOptions(
+  dateStr: string,
+  existingPattern?: MonthlyPattern,
+): MonthlyPatternOption[] {
   const parsed = parseLocalDate(dateStr);
   if (!parsed) {
     return [
@@ -208,11 +218,19 @@ export function getMonthlyPatternOptions(dateStr: string): MonthlyPatternOption[
   const weekOfMonth = Math.ceil(day / 7);
   const isLastOfWeekday = day + 7 > daysInMonth;
 
+  // Preserve an existing month-end anchor (e.g. day 31 when viewing Feb 28)
+  const effectiveDay =
+    existingPattern?.kind === "dayOfMonth" &&
+    existingPattern.day > day &&
+    Math.min(existingPattern.day, daysInMonth) === day
+      ? existingPattern.day
+      : day;
+
   const options: MonthlyPatternOption[] = [
     {
-      key: `day:${day}`,
-      label: `Monthly on day ${day}`,
-      pattern: { kind: "dayOfMonth", day },
+      key: `day:${effectiveDay}`,
+      label: `Monthly on day ${effectiveDay}`,
+      pattern: { kind: "dayOfMonth", day: effectiveDay },
     },
   ];
 
@@ -332,29 +350,54 @@ export function sanitizeRecurrence(
   };
 }
 
+function addMonthsClamped(date: Date, months: number, anchorDay = date.getDate()): Date {
+  const totalMonths = date.getFullYear() * 12 + date.getMonth() + months;
+  const targetYear = Math.floor(totalMonths / 12);
+  const targetMonth = totalMonths % 12;
+  const daysInTargetMonth = new Date(targetYear, targetMonth + 1, 0).getDate();
+  return new Date(targetYear, targetMonth, Math.min(anchorDay, daysInTargetMonth));
+}
+
 function computeNthWeekdayInMonth(
   year: number,
   month: number,
   ordinal: 1 | 2 | 3 | 4 | -1,
   weekday: Weekday,
 ): Date {
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const matchingDays: number[] = [];
-  for (let d = 1; d <= daysInMonth; d++) {
-    if (new Date(year, month, d).getDay() === weekday) {
-      matchingDays.push(d);
-    }
+  const firstDow = new Date(year, month, 1).getDay();
+  const firstOccurrence = 1 + ((weekday - firstDow + 7) % 7);
+  if (ordinal === -1) {
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const lastOccurrence =
+      firstOccurrence + 7 * Math.floor((daysInMonth - firstOccurrence) / 7);
+    return new Date(year, month, lastOccurrence);
   }
-  const chosenDay =
-    ordinal === -1
-      ? matchingDays[matchingDays.length - 1]
-      : matchingDays[Math.min(ordinal - 1, matchingDays.length - 1)];
-  return new Date(year, month, chosenDay);
+  return new Date(year, month, firstOccurrence + 7 * (ordinal - 1));
 }
 
 /**
- * Computes the next scheduled due date ("YYYY-MM-DD") after completing an occurrence
- * with `currentDueDate`, advancing from the scheduled due date (Google Tasks style).
+ * Snaps a start date forward to the nearest matching weekday in `weekdays`
+ * if the date's weekday is not included (matching Google Calendar behavior).
+ */
+export function snapStartDateToWeekdays(
+  dateStr: string,
+  weekdays: readonly Weekday[],
+): string {
+  const parsed = parseLocalDate(dateStr);
+  if (!parsed || weekdays.length === 0) return dateStr;
+  const currentDow = parsed.getDay() as Weekday;
+  if (weekdays.includes(currentDow)) return dateStr;
+  const sorted = [...weekdays].sort((a, b) => a - b);
+  const nextInWeek = sorted.find((d) => d > currentDow);
+  const delta = nextInWeek !== undefined ? nextInWeek - currentDow : 7 - currentDow + sorted[0];
+  return formatLocalDate(
+    new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate() + delta),
+  );
+}
+
+/**
+ * Computes the next scheduled due date ("YYYY-MM-DD") from a sanitized recurrence rule,
+ * advancing from `currentDueDate` (Google Tasks style).
  * Returns null if the recurrence series has reached its end condition.
  */
 export function computeNextOccurrenceDate(
@@ -364,48 +407,44 @@ export function computeNextOccurrenceDate(
   const current = parseLocalDate(currentDueDate);
   if (!current) return null;
 
-  const rule = sanitizeRecurrence(recurrence, currentDueDate);
-  const nextCompletedCount = rule.completedCount + 1;
-
-  if (rule.end.kind === "afterCount" && nextCompletedCount >= rule.end.count) {
+  const nextCompletedCount = recurrence.completedCount + 1;
+  if (recurrence.end.kind === "afterCount" && nextCompletedCount >= recurrence.end.count) {
     return null;
   }
 
   let candidate: Date;
 
-  if (rule.frequency === "day") {
+  if (recurrence.frequency === "day") {
     candidate = new Date(
       current.getFullYear(),
       current.getMonth(),
-      current.getDate() + rule.interval,
+      current.getDate() + recurrence.interval,
     );
-  } else if (rule.frequency === "week") {
+  } else if (recurrence.frequency === "week") {
     const currentWeekday = current.getDay() as Weekday;
-    const days = normalizeWeekdays(rule.weekdays, currentWeekday);
+    const days =
+      recurrence.weekdays && recurrence.weekdays.length > 0
+        ? recurrence.weekdays
+        : [currentWeekday];
     const nextInSameWeek = days.find((d) => d > currentWeekday);
     const daysToAdd =
       nextInSameWeek !== undefined
         ? nextInSameWeek - currentWeekday
-        : rule.interval * 7 - currentWeekday + days[0];
+        : recurrence.interval * 7 - currentWeekday + days[0];
     candidate = new Date(
       current.getFullYear(),
       current.getMonth(),
       current.getDate() + daysToAdd,
     );
   } else {
-    const totalMonths = current.getFullYear() * 12 + current.getMonth() + rule.interval;
-    const targetYear = Math.floor(totalMonths / 12);
-    const targetMonth = totalMonths % 12;
-    const pattern = rule.monthly ?? { kind: "dayOfMonth", day: current.getDate() };
-
+    const pattern = recurrence.monthly ?? { kind: "dayOfMonth", day: current.getDate() };
     if (pattern.kind === "dayOfMonth") {
-      const daysInTargetMonth = new Date(targetYear, targetMonth + 1, 0).getDate();
-      const targetDay = Math.min(pattern.day, daysInTargetMonth);
-      candidate = new Date(targetYear, targetMonth, targetDay);
+      candidate = addMonthsClamped(current, recurrence.interval, pattern.day);
     } else {
+      const totalMonths = current.getFullYear() * 12 + current.getMonth() + recurrence.interval;
       candidate = computeNthWeekdayInMonth(
-        targetYear,
-        targetMonth,
+        Math.floor(totalMonths / 12),
+        totalMonths % 12,
         pattern.ordinal,
         pattern.weekday,
       );
@@ -414,21 +453,27 @@ export function computeNextOccurrenceDate(
 
   const candidateStr = formatLocalDate(candidate);
 
-  if (rule.end.kind === "onDate" && candidateStr > rule.end.date) {
+  if (recurrence.end.kind === "onDate" && candidateStr > recurrence.end.date) {
     return null;
   }
 
   return candidateStr;
 }
 
+/** Sanitizes untrusted input before computing the next occurrence date. */
+export function computeNextOccurrenceDateSafe(
+  currentDueDate: string,
+  recurrence: TaskRecurrence,
+): string | null {
+  return computeNextOccurrenceDate(
+    currentDueDate,
+    sanitizeRecurrence(recurrence, currentDueDate),
+  );
+}
+
 export function getDefaultEndDate(startDateStr: string): string {
   const parsed = parseLocalDate(startDateStr) ?? new Date();
-  const totalMonths = parsed.getFullYear() * 12 + parsed.getMonth() + 1;
-  const targetYear = Math.floor(totalMonths / 12);
-  const targetMonth = totalMonths % 12;
-  const daysInTargetMonth = new Date(targetYear, targetMonth + 1, 0).getDate();
-  const targetDay = Math.min(parsed.getDate(), daysInTargetMonth);
-  return formatLocalDate(new Date(targetYear, targetMonth, targetDay));
+  return formatLocalDate(addMonthsClamped(parsed, 1));
 }
 
 export function formatRecurrenceSummary(
@@ -470,11 +515,50 @@ export function formatRecurrenceSummary(
   return base;
 }
 
+function areEndsEqual(a: RecurrenceEnd, b: RecurrenceEnd): boolean {
+  if (a.kind !== b.kind) return false;
+  if (a.kind === "onDate" && b.kind === "onDate") return a.date === b.date;
+  if (a.kind === "afterCount" && b.kind === "afterCount") return a.count === b.count;
+  return true;
+}
+
+function areMonthlyEqual(
+  a: MonthlyPattern | undefined,
+  b: MonthlyPattern | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.kind !== b.kind) return false;
+  if (a.kind === "dayOfMonth" && b.kind === "dayOfMonth") return a.day === b.day;
+  if (a.kind === "nthWeekday" && b.kind === "nthWeekday") {
+    return a.ordinal === b.ordinal && a.weekday === b.weekday;
+  }
+  return false;
+}
+
+function areWeekdaysEqual(
+  a: Weekday[] | undefined,
+  b: Weekday[] | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
 export function areRecurrencesEqual(
   a: TaskRecurrence | undefined,
   b: TaskRecurrence | undefined,
 ): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
-  return JSON.stringify(a) === JSON.stringify(b);
+  return (
+    a.interval === b.interval &&
+    a.frequency === b.frequency &&
+    a.completedCount === b.completedCount &&
+    areEndsEqual(a.end, b.end) &&
+    areWeekdaysEqual(a.weekdays, b.weekdays) &&
+    areMonthlyEqual(a.monthly, b.monthly)
+  );
 }

@@ -1,4 +1,5 @@
 import {
+  areRecurrencesEqual,
   computeNextOccurrenceDate,
   isValidDueTime,
   sanitizeRecurrence,
@@ -423,19 +424,37 @@ export function toggleTaskCompleted(taskId: string): {
       )
     : undefined;
 
+  let isUntouchedSuccessor = false;
+  if (activeSuccessor && target.recurrence && target.dueDate) {
+    const sanitizedRule = sanitizeRecurrence(target.recurrence, target.dueDate);
+    const expectedNextDueDate = computeNextOccurrenceDate(target.dueDate, sanitizedRule);
+    const expectedNextRecurrence = {
+      ...sanitizedRule,
+      completedCount: sanitizedRule.completedCount + 1,
+    };
+    isUntouchedSuccessor =
+      activeSuccessor.listId === target.listId &&
+      activeSuccessor.title === target.title &&
+      activeSuccessor.details === target.details &&
+      activeSuccessor.dueDate === (expectedNextDueDate ?? undefined) &&
+      activeSuccessor.dueTime === target.dueTime &&
+      activeSuccessor.starred === target.starred &&
+      areRecurrencesEqual(activeSuccessor.recurrence, expectedNextRecurrence);
+  }
+
   const hadSpawnedSuccessor = Boolean(target.spawnedNextTaskId);
   const restoredTask: TaskItem = {
     ...target,
     completed: false,
     completedAt: undefined,
     spawnedNextTaskId: undefined,
-    // If a spawned successor was already completed/deleted, drop recurrence so we don't fork a duplicate series
+    // If the spawned successor was edited, completed, or deleted, keep it and drop recurrence so we don't fork a duplicate series
     recurrence:
-      hadSpawnedSuccessor && !activeSuccessor ? undefined : target.recurrence,
+      hadSpawnedSuccessor && !isUntouchedSuccessor ? undefined : target.recurrence,
   };
 
   const tasks = current.tasks
-    .filter((task) => !(activeSuccessor && task.id === activeSuccessor.id))
+    .filter((task) => !(isUntouchedSuccessor && activeSuccessor && task.id === activeSuccessor.id))
     .map((task) => (task.id === taskId ? restoredTask : task));
 
   return {

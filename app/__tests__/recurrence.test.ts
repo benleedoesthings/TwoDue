@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  areRecurrencesEqual,
   computeNextOccurrenceDate,
   formatDueLabel,
   formatRecurrenceSummary,
   formatTimeLabel,
   getMonthlyPatternOptions,
   parseTimeInput,
+  snapStartDateToWeekdays,
 } from "~/lib/recurrence";
 import type { TaskRecurrence } from "~/types/todo";
 
@@ -200,6 +202,44 @@ describe("recurrence engine", () => {
           completedCount: 2,
         }),
       ).toBe("Every 2 weeks on Mon, Wed, Fri, 3 times left");
+    });
+
+    it("preserves a clamped month-end anchor option (e.g. day 31 on Feb 28)", () => {
+      const options = getMonthlyPatternOptions("2026-02-28", {
+        kind: "dayOfMonth",
+        day: 31,
+      });
+      expect(options[0]).toEqual({
+        key: "day:31",
+        label: "Monthly on day 31",
+        pattern: { kind: "dayOfMonth", day: 31 },
+      });
+    });
+
+    it("snaps weekly start date forward when it falls outside selected weekdays", () => {
+      // 2026-12-26 is Saturday (6); selected Mon (1) & Wed (3) -> snaps to Mon Dec 28
+      expect(snapStartDateToWeekdays("2026-12-26", [1, 3])).toBe("2026-12-28");
+      // Already on Monday -> unchanged
+      expect(snapStartDateToWeekdays("2026-12-28", [1, 3])).toBe("2026-12-28");
+    });
+
+    it("compares recurrence rules structurally regardless of property order", () => {
+      const a: TaskRecurrence = {
+        interval: 1,
+        frequency: "week",
+        weekdays: [1, 5],
+        end: { kind: "afterCount", count: 4 },
+        completedCount: 1,
+      };
+      const b: TaskRecurrence = {
+        completedCount: 1,
+        end: { count: 4, kind: "afterCount" },
+        weekdays: [1, 5],
+        frequency: "week",
+        interval: 1,
+      };
+      expect(areRecurrencesEqual(a, b)).toBe(true);
+      expect(areRecurrencesEqual(a, { ...b, weekdays: [1, 4] })).toBe(false);
     });
   });
 });

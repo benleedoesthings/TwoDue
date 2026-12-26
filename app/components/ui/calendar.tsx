@@ -1,14 +1,29 @@
 import * as React from "react";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
-import { DayPicker, type DayPickerProps } from "react-day-picker";
+import { DayPicker, type ChevronProps, type DayPickerProps } from "react-day-picker";
 import { cn } from "cn";
 import { buttonVariants } from "~/components/ui/button";
 
 export type CalendarProps = DayPickerProps;
 
+function CalendarChevron({ orientation, className }: ChevronProps) {
+  if (orientation === "left") {
+    return <ChevronLeft className={cn("h-4 w-4", className)} />;
+  }
+  if (orientation === "right") {
+    return <ChevronRight className={cn("h-4 w-4", className)} />;
+  }
+  return <ChevronDown className={cn("h-4 w-4", className)} />;
+}
+
+const CALENDAR_COMPONENTS = {
+  Chevron: CalendarChevron,
+};
+
 function Calendar({
   className,
   classNames,
+  components,
   showOutsideDays = true,
   ...props
 }: CalendarProps) {
@@ -54,17 +69,7 @@ function Calendar({
         hidden: "invisible",
         ...classNames,
       }}
-      components={{
-        Chevron: ({ orientation, className: chevronClassName }) => {
-          if (orientation === "left") {
-            return <ChevronLeft className={cn("h-4 w-4", chevronClassName)} />;
-          }
-          if (orientation === "right") {
-            return <ChevronRight className={cn("h-4 w-4", chevronClassName)} />;
-          }
-          return <ChevronDown className={cn("h-4 w-4", chevronClassName)} />;
-        },
-      }}
+      components={components ? { ...CALENDAR_COMPONENTS, ...components } : CALENDAR_COMPONENTS}
       {...props}
     />
   );

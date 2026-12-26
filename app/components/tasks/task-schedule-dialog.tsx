@@ -30,6 +30,7 @@ import {
   parseTimeInput,
   sanitizeRecurrence,
   serializeMonthlyPattern,
+  snapStartDateToWeekdays,
 } from "~/lib/recurrence";
 import { cn } from "~/lib/utils";
 import type {
@@ -49,6 +50,8 @@ export interface TaskScheduleValue {
 export interface TaskScheduleDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onOpenChangeComplete?: (open: boolean) => void;
+  finalFocusRef?: React.RefObject<HTMLElement | null>;
   initialDueDate?: string;
   initialDueTime?: string;
   initialRecurrence?: TaskRecurrence;
@@ -56,66 +59,82 @@ export interface TaskScheduleDialogProps {
 }
 
 const WEEKDAY_ORDER: readonly Weekday[] = [0, 1, 2, 3, 4, 5, 6];
+const DEFAULT_TIME_PRESET_INDEX = TIME_PRESETS.findIndex((p) => p.value === "09:00");
 
-export function TaskScheduleDialog({
-  open,
-  onOpenChange,
+interface ScheduleFormProps {
+  initialDueDate?: string;
+  initialDueTime?: string;
+  initialRecurrence?: TaskRecurrence;
+  onConfirm: (value: TaskScheduleValue) => void;
+  onCancel: () => void;
+}
+
+function ScheduleForm({
   initialDueDate,
   initialDueTime,
   initialRecurrence,
   onConfirm,
-}: TaskScheduleDialogProps) {
-  const [selectedDate, setSelectedDate] = useState<string>(() =>
+  onCancel,
+}: ScheduleFormProps) {
+  const initialBaseDate =
     initialDueDate && parseLocalDate(initialDueDate)
       ? initialDueDate
-      : getOffsetLocalDate(0),
-  );
-  const [calendarMonth, setCalendarMonth] = useState<Date>(
-    () => parseLocalDate(initialDueDate ?? "") ?? new Date(),
-  );
+      : getOffsetLocalDate(0);
+  const initialParsedBase = parseLocalDate(initialBaseDate) ?? new Date();
+  const sanitizedInitial = initialRecurrence
+    ? sanitizeRecurrence(initialRecurrence, initialBaseDate)
+    : undefined;
+  const initialEndDate =
+    sanitizedInitial?.end.kind === "onDate"
+      ? sanitizedInitial.end.date
+      : getDefaultEndDate(initialBaseDate);
+
+  const [selectedDate, setSelectedDate] = useState<string>(initialBaseDate);
+  const [calendarMonth, setCalendarMonth] = useState<Date>(initialParsedBase);
   const [dueTime, setDueTime] = useState<string>(initialDueTime ?? "");
   const [timeText, setTimeText] = useState<string>(
     initialDueTime ? formatTimeLabel(initialDueTime) : "",
   );
   const [timeMenuOpen, setTimeMenuOpen] = useState(false);
+  const [highlightedTimeIdx, setHighlightedTimeIdx] = useState<number>(() => {
+    const idx = initialDueTime
+      ? TIME_PRESETS.findIndex((p) => p.value === initialDueTime)
+      : -1;
+    return idx >= 0 ? idx : Math.max(0, DEFAULT_TIME_PRESET_INDEX);
+  });
   const [timeError, setTimeError] = useState(false);
 
-  const [repeatEnabled, setRepeatEnabled] = useState(Boolean(initialRecurrence));
+  const [repeatEnabled, setRepeatEnabled] = useState(Boolean(sanitizedInitial));
   const [intervalStr, setIntervalStr] = useState(
-    String(initialRecurrence?.interval ?? 1),
+    String(sanitizedInitial?.interval ?? 1),
   );
   const [frequency, setFrequency] = useState<RecurrenceFrequency>(
-    initialRecurrence?.frequency ?? "day",
+    sanitizedInitial?.frequency ?? "day",
   );
-  const [weekdays, setWeekdays] = useState<Weekday[]>(() => {
-    if (initialRecurrence?.weekdays?.length) return initialRecurrence.weekdays;
-    const d = parseLocalDate(initialDueDate ?? "") ?? new Date();
-    return [d.getDay() as Weekday];
-  });
+  const [weekdays, setWeekdays] = useState<Weekday[]>(
+    sanitizedInitial?.weekdays ?? [initialParsedBase.getDay() as Weekday],
+  );
   const [weekdaysCustomized, setWeekdaysCustomized] = useState(
-    Boolean(initialRecurrence?.weekdays?.length),
+    Boolean(sanitizedInitial?.weekdays?.length),
   );
-  const [monthlyPattern, setMonthlyPattern] = useState<MonthlyPattern>(() => {
-    if (initialRecurrence?.monthly) return initialRecurrence.monthly;
-    const d = parseLocalDate(initialDueDate ?? "") ?? new Date();
-    return { kind: "dayOfMonth", day: d.getDate() };
-  });
+  const [monthlyPattern, setMonthlyPattern] = useState<MonthlyPattern>(
+    sanitizedInitial?.monthly ?? {
+      kind: "dayOfMonth",
+      day: initialParsedBase.getDate(),
+    },
+  );
   const [endKind, setEndKind] = useState<RecurrenceEnd["kind"]>(
-    initialRecurrence?.end.kind ?? "never",
+    sanitizedInitial?.end.kind ?? "never",
   );
-  const [endDate, setEndDate] = useState<string>(() =>
-    initialRecurrence?.end.kind === "onDate"
-      ? initialRecurrence.end.date
-      : getDefaultEndDate(initialDueDate || getOffsetLocalDate(0)),
-  );
+  const [endDate, setEndDate] = useState<string>(initialEndDate);
   const [endCalendarOpen, setEndCalendarOpen] = useState(false);
   const [endCalendarMonth, setEndCalendarMonth] = useState<Date>(
-    () => parseLocalDate(endDate) ?? new Date(),
+    () => parseLocalDate(initialEndDate) ?? initialParsedBase,
   );
-  const [endCountStr, setEndCountStr] = useState<string>(() =>
+  const [endCountStr, setEndCountStr] = useState<string>(
     String(
-      initialRecurrence?.end.kind === "afterCount"
-        ? initialRecurrence.end.count
+      sanitizedInitial?.end.kind === "afterCount"
+        ? sanitizedInitial.end.count
         : 13,
     ),
   );
@@ -123,61 +142,6 @@ export function TaskScheduleDialog({
   const timeInputRef = useRef<HTMLInputElement | null>(null);
   const timeContainerRef = useRef<HTMLDivElement | null>(null);
   const timeListRef = useRef<HTMLDivElement | null>(null);
-
-  // Sync draft state whenever dialog opens
-  useEffect(() => {
-    if (!open) return;
-    const baseDate =
-      initialDueDate && parseLocalDate(initialDueDate)
-        ? initialDueDate
-        : getOffsetLocalDate(0);
-    const parsedBase = parseLocalDate(baseDate) ?? new Date();
-
-    setSelectedDate(baseDate);
-    setCalendarMonth(parsedBase);
-
-    const validInitialTime = initialDueTime ?? "";
-    setDueTime(validInitialTime);
-    setTimeText(validInitialTime ? formatTimeLabel(validInitialTime) : "");
-    setTimeMenuOpen(false);
-    setTimeError(false);
-
-    if (initialRecurrence) {
-      const sanitized = sanitizeRecurrence(initialRecurrence, baseDate);
-      setRepeatEnabled(true);
-      setIntervalStr(String(sanitized.interval));
-      setFrequency(sanitized.frequency);
-      setWeekdays(sanitized.weekdays ?? [parsedBase.getDay() as Weekday]);
-      setWeekdaysCustomized(Boolean(sanitized.weekdays?.length));
-      setMonthlyPattern(
-        sanitized.monthly ?? { kind: "dayOfMonth", day: parsedBase.getDate() },
-      );
-      setEndKind(sanitized.end.kind);
-      const nextEndDate =
-        sanitized.end.kind === "onDate"
-          ? sanitized.end.date
-          : getDefaultEndDate(baseDate);
-      setEndDate(nextEndDate);
-      setEndCalendarMonth(parseLocalDate(nextEndDate) ?? parsedBase);
-      setEndCalendarOpen(false);
-      setEndCountStr(
-        String(sanitized.end.kind === "afterCount" ? sanitized.end.count : 13),
-      );
-    } else {
-      setRepeatEnabled(false);
-      setIntervalStr("1");
-      setFrequency("day");
-      setWeekdays([parsedBase.getDay() as Weekday]);
-      setWeekdaysCustomized(false);
-      setMonthlyPattern({ kind: "dayOfMonth", day: parsedBase.getDate() });
-      setEndKind("never");
-      const defaultEnd = getDefaultEndDate(baseDate);
-      setEndDate(defaultEnd);
-      setEndCalendarMonth(parseLocalDate(defaultEnd) ?? parsedBase);
-      setEndCalendarOpen(false);
-      setEndCountStr("13");
-    }
-  }, [open, initialDueDate, initialDueTime, initialRecurrence]);
 
   // Close time dropdown when clicking outside the time control
   useEffect(() => {
@@ -191,17 +155,18 @@ export function TaskScheduleDialog({
     return () => document.removeEventListener("pointerdown", handlePointerDown);
   }, [timeMenuOpen]);
 
-  // Auto-scroll time preset list to active value (or 9:00 AM) when opened
+  // Scroll highlighted time preset into view when opening or arrowing through options
   useEffect(() => {
     if (!timeMenuOpen || !timeListRef.current) return;
-    const targetValue = dueTime || "09:00";
+    const preset = TIME_PRESETS[highlightedTimeIdx];
+    if (!preset) return;
     const targetEl = timeListRef.current.querySelector<HTMLElement>(
-      `[data-time="${targetValue}"]`,
+      `[data-time="${preset.value}"]`,
     );
     if (targetEl && typeof targetEl.scrollIntoView === "function") {
-      targetEl.scrollIntoView({ block: "center" });
+      targetEl.scrollIntoView({ block: "nearest" });
     }
-  }, [timeMenuOpen, dueTime]);
+  }, [timeMenuOpen, highlightedTimeIdx]);
 
   const selectedDateObj = useMemo(
     () => parseLocalDate(selectedDate) ?? new Date(),
@@ -210,11 +175,10 @@ export function TaskScheduleDialog({
   const endDateObj = useMemo(() => parseLocalDate(endDate) ?? undefined, [endDate]);
 
   const monthlyOptions = useMemo(
-    () => getMonthlyPatternOptions(selectedDate),
-    [selectedDate],
+    () => getMonthlyPatternOptions(selectedDate, monthlyPattern),
+    [selectedDate, monthlyPattern],
   );
 
-  // Ensure the currently displayed monthly select key always matches an available option
   const activeMonthlyKey = useMemo(() => {
     const serialized = serializeMonthlyPattern(monthlyPattern);
     if (monthlyOptions.some((o) => o.key === serialized)) {
@@ -224,12 +188,27 @@ export function TaskScheduleDialog({
   }, [monthlyOptions, monthlyPattern]);
 
   const parsedInterval = Math.max(1, Math.min(999, Number.parseInt(intervalStr, 10) || 1));
-  const completedCount = initialRecurrence?.completedCount ?? 0;
+  const completedCount = sanitizedInitial?.completedCount ?? 0;
   const minAfterCount = Math.max(1, completedCount + 1);
   const parsedEndCount = Math.max(
     minAfterCount,
     Math.min(999, Number.parseInt(endCountStr, 10) || minAfterCount),
   );
+
+  const openTimeMenu = () => {
+    const idx = dueTime
+      ? TIME_PRESETS.findIndex((p) => p.value === dueTime)
+      : -1;
+    setHighlightedTimeIdx(idx >= 0 ? idx : Math.max(0, DEFAULT_TIME_PRESET_INDEX));
+    setTimeMenuOpen(true);
+  };
+
+  const selectTimePreset = (value: string, label: string) => {
+    setDueTime(value);
+    setTimeText(label);
+    setTimeError(false);
+    setTimeMenuOpen(false);
+  };
 
   const handleSelectStartDate = (date: Date | undefined) => {
     if (!date) return;
@@ -278,7 +257,7 @@ export function TaskScheduleDialog({
     setWeekdaysCustomized(true);
     setWeekdays((prev) => {
       if (prev.includes(day)) {
-        if (prev.length === 1) return prev; // Keep at least one weekday selected
+        if (prev.length === 1) return prev;
         return prev.filter((d) => d !== day);
       }
       return [...prev, day].sort((a, b) => a - b);
@@ -292,11 +271,19 @@ export function TaskScheduleDialog({
       return;
     }
 
+    let effectiveDueDate = selectedDate;
     let nextRecurrence: TaskRecurrence | undefined;
     if (repeatEnabled) {
+      if (frequency === "week" && weekdays.length > 0) {
+        effectiveDueDate = snapStartDateToWeekdays(selectedDate, weekdays);
+      }
+
       let end: RecurrenceEnd;
       if (endKind === "onDate") {
-        end = { kind: "onDate", date: endDate < selectedDate ? selectedDate : endDate };
+        end = {
+          kind: "onDate",
+          date: endDate < effectiveDueDate ? effectiveDueDate : endDate,
+        };
       } else if (endKind === "afterCount") {
         end = { kind: "afterCount", count: parsedEndCount };
       } else {
@@ -316,21 +303,19 @@ export function TaskScheduleDialog({
           end,
           completedCount,
         },
-        selectedDate,
+        effectiveDueDate,
       );
     }
 
     onConfirm({
-      dueDate: selectedDate,
+      dueDate: effectiveDueDate,
       dueTime: timeResult.value,
       recurrence: nextRecurrence,
     });
-    onOpenChange(false);
   };
 
   const handleClear = () => {
     onConfirm({ dueDate: undefined, dueTime: undefined, recurrence: undefined });
-    onOpenChange(false);
   };
 
   const frequencyLabels: Record<RecurrenceFrequency, string> = {
@@ -340,20 +325,19 @@ export function TaskScheduleDialog({
   };
 
   const hasInitialSchedule = Boolean(initialDueDate || initialDueTime || initialRecurrence);
+  const activeOptionId = timeMenuOpen
+    ? `time-option-${TIME_PRESETS[highlightedTimeIdx]?.value ?? ""}`
+    : undefined;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        className="flex max-h-[90dvh] flex-col gap-3 overflow-hidden sm:max-w-[380px]"
-        data-testid="task-schedule-dialog"
-      >
-        <DialogHeader className="shrink-0">
-          <DialogTitle>Date &amp; repeat</DialogTitle>
-        </DialogHeader>
+    <>
+      <DialogHeader className="shrink-0">
+        <DialogTitle>Date &amp; repeat</DialogTitle>
+      </DialogHeader>
 
-        <div className="-mx-4 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-1">
-          {/* 1. Calendar (react-day-picker) */}
-          <div className="rounded-xl border border-border/70 bg-background/60 p-1.5">
+      <div className="-mx-4 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-1">
+        {/* 1. Calendar (react-day-picker) */}
+        <div className="rounded-xl border border-border/70 bg-background/60 p-1.5">
           <Calendar
             mode="single"
             selected={selectedDateObj}
@@ -371,18 +355,22 @@ export function TaskScheduleDialog({
               <input
                 ref={timeInputRef}
                 type="text"
+                role="combobox"
+                aria-expanded={timeMenuOpen}
+                aria-controls="due-time-options"
+                aria-activedescendant={activeOptionId}
+                aria-autocomplete="list"
                 value={timeText}
                 placeholder="Set time"
                 aria-label="Due time"
                 aria-invalid={timeError || undefined}
-                onFocus={() => setTimeMenuOpen(true)}
-                onClick={() => setTimeMenuOpen(true)}
+                onFocus={openTimeMenu}
+                onClick={openTimeMenu}
                 onChange={(e) => {
                   setTimeText(e.target.value);
                   setTimeError(false);
                 }}
                 onBlur={() => {
-                  // Delay so clicking a preset button fires first
                   window.setTimeout(() => {
                     if (!timeContainerRef.current?.contains(document.activeElement)) {
                       commitTimeText();
@@ -391,10 +379,42 @@ export function TaskScheduleDialog({
                   }, 0);
                 }}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") {
+                  if (e.key === "ArrowDown") {
                     e.preventDefault();
-                    commitTimeText();
-                    setTimeMenuOpen(false);
+                    if (!timeMenuOpen) {
+                      openTimeMenu();
+                    } else {
+                      setHighlightedTimeIdx((prev) => (prev + 1) % TIME_PRESETS.length);
+                    }
+                  } else if (e.key === "ArrowUp") {
+                    e.preventDefault();
+                    if (!timeMenuOpen) {
+                      openTimeMenu();
+                    } else {
+                      setHighlightedTimeIdx(
+                        (prev) => (prev - 1 + TIME_PRESETS.length) % TIME_PRESETS.length,
+                      );
+                    }
+                  } else if (e.key === "Enter") {
+                    e.preventDefault();
+                    if (timeMenuOpen && !timeText.trim()) {
+                      const preset = TIME_PRESETS[highlightedTimeIdx];
+                      if (preset) selectTimePreset(preset.value, preset.label);
+                    } else if (
+                      timeMenuOpen &&
+                      TIME_PRESETS[highlightedTimeIdx]?.value === dueTime
+                    ) {
+                      setTimeMenuOpen(false);
+                    } else if (
+                      timeMenuOpen &&
+                      timeText.trim() === (dueTime ? formatTimeLabel(dueTime) : "")
+                    ) {
+                      const preset = TIME_PRESETS[highlightedTimeIdx];
+                      if (preset) selectTimePreset(preset.value, preset.label);
+                    } else {
+                      commitTimeText();
+                      setTimeMenuOpen(false);
+                    }
                   } else if (e.key === "Escape" && timeMenuOpen) {
                     e.preventDefault();
                     e.stopPropagation();
@@ -425,30 +445,30 @@ export function TaskScheduleDialog({
 
               {timeMenuOpen && (
                 <div
+                  id="due-time-options"
                   ref={timeListRef}
                   role="listbox"
                   aria-label="Time options"
                   className="absolute right-0 left-0 z-30 mt-1 max-h-48 overflow-y-auto rounded-lg border border-border bg-popover p-1 shadow-md"
                 >
-                  {TIME_PRESETS.map((preset) => {
+                  {TIME_PRESETS.map((preset, index) => {
                     const selected = dueTime === preset.value;
+                    const highlighted = index === highlightedTimeIdx;
                     return (
                       <button
                         key={preset.value}
+                        id={`time-option-${preset.value}`}
                         type="button"
                         role="option"
                         aria-selected={selected}
                         data-time={preset.value}
                         onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => {
-                          setDueTime(preset.value);
-                          setTimeText(preset.label);
-                          setTimeError(false);
-                          setTimeMenuOpen(false);
-                        }}
+                        onMouseEnter={() => setHighlightedTimeIdx(index)}
+                        onClick={() => selectTimePreset(preset.value, preset.label)}
                         className={cn(
-                          "flex w-full items-center rounded-md px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground",
-                          selected && "bg-accent font-medium text-accent-foreground",
+                          "flex w-full items-center rounded-md px-2.5 py-1.5 text-left text-sm transition-colors",
+                          highlighted && "bg-accent text-accent-foreground",
+                          selected && "font-medium text-primary",
                         )}
                       >
                         {preset.label}
@@ -727,29 +747,71 @@ export function TaskScheduleDialog({
             </div>
           )}
         </div>
-        </div>
+      </div>
 
-        <DialogFooter className="shrink-0 sm:justify-between">
-          <div>
-            {hasInitialSchedule && (
-              <Button type="button" variant="ghost" onClick={handleClear}>
-                Clear
-              </Button>
-            )}
-          </div>
-          <div className="flex flex-col-reverse gap-2 sm:flex-row">
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => onOpenChange(false)}
-            >
-              Cancel
+      <DialogFooter className="shrink-0 sm:justify-between">
+        <div>
+          {hasInitialSchedule && (
+            <Button type="button" variant="ghost" onClick={handleClear}>
+              Clear
             </Button>
-            <Button type="button" onClick={handleConfirm}>
-              Done
-            </Button>
-          </div>
-        </DialogFooter>
+          )}
+        </div>
+        <div className="flex flex-col-reverse gap-2 sm:flex-row">
+          <Button type="button" variant="ghost" onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button type="button" onClick={handleConfirm}>
+            Done
+          </Button>
+        </div>
+      </DialogFooter>
+    </>
+  );
+}
+
+export function TaskScheduleDialog({
+  open,
+  onOpenChange,
+  onOpenChangeComplete,
+  finalFocusRef,
+  initialDueDate,
+  initialDueTime,
+  initialRecurrence,
+  onConfirm,
+}: TaskScheduleDialogProps) {
+  const [prevOpen, setPrevOpen] = useState(open);
+  const [sessionKey, setSessionKey] = useState(0);
+
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) {
+      setSessionKey((k) => k + 1);
+    }
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      onOpenChangeComplete={onOpenChangeComplete}
+    >
+      <DialogContent
+        finalFocus={finalFocusRef}
+        className="flex max-h-[90dvh] flex-col gap-3 overflow-hidden sm:max-w-[380px]"
+        data-testid="task-schedule-dialog"
+      >
+        <ScheduleForm
+          key={sessionKey}
+          initialDueDate={initialDueDate}
+          initialDueTime={initialDueTime}
+          initialRecurrence={initialRecurrence}
+          onConfirm={(value) => {
+            onConfirm(value);
+            onOpenChange(false);
+          }}
+          onCancel={() => onOpenChange(false)}
+        />
       </DialogContent>
     </Dialog>
   );
