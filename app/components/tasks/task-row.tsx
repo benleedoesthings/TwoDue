@@ -1,11 +1,12 @@
 import { useRef } from "react";
-import { Calendar, Check, GripVertical, Star, Trash2 } from "lucide-react";
+import { Calendar, Check, GripVertical, Repeat, Star, Trash2 } from "lucide-react";
+import { formatDueLabel, formatRecurrenceSummary } from "~/lib/recurrence";
 import { cn } from "~/lib/utils";
 import type { TaskItem } from "~/types/todo";
-import { formatDueDateLabel } from "./task-quick-entry";
 
 interface TaskRowProps {
   task: TaskItem;
+  now?: Date;
   isDraggable?: boolean;
   isOverlay?: boolean;
   onEdit: () => void;
@@ -16,6 +17,7 @@ interface TaskRowProps {
 
 export function TaskRow({
   task,
+  now,
   isDraggable = false,
   isOverlay = false,
   onEdit,
@@ -25,7 +27,10 @@ export function TaskRow({
 }: TaskRowProps) {
   const rowRef = useRef<HTMLDivElement | null>(null);
   const checkboxRef = useRef<HTMLButtonElement | null>(null);
-  const dueMeta = task.dueDate ? formatDueDateLabel(task.dueDate) : null;
+  const dueMeta = task.dueDate ? formatDueLabel(task.dueDate, task.dueTime, now) : null;
+  const recurrenceSummary = task.recurrence
+    ? formatRecurrenceSummary(task.recurrence, task.dueDate, now)
+    : undefined;
   const showGrip = !task.completed && (isDraggable || isOverlay);
 
   return (
@@ -115,6 +120,7 @@ export function TaskRow({
 
         {dueMeta && !task.completed && (
           <span
+            title={recurrenceSummary}
             className={cn(
               "mt-1.5 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[12px] font-medium",
               dueMeta.overdue
@@ -122,8 +128,14 @@ export function TaskRow({
                 : "border-border bg-background text-muted-foreground",
             )}
           >
-            <Calendar className="h-3 w-3" />
-            {dueMeta.label}
+            <Calendar className="h-3 w-3 shrink-0" />
+            <span>{dueMeta.label}</span>
+            {recurrenceSummary && (
+              <Repeat
+                className="h-3 w-3 shrink-0 text-primary"
+                aria-label={recurrenceSummary}
+              />
+            )}
           </span>
         )}
       </div>

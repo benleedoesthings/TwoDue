@@ -1,43 +1,33 @@
 import { useEffect, useRef, useState } from "react";
-import { Calendar, Check, GripVertical, Star, Trash2, X } from "lucide-react";
+import { Calendar, Check, GripVertical, Repeat, Star, Trash2, X } from "lucide-react";
+import {
+  areRecurrencesEqual,
+  formatDueLabel,
+  formatRecurrenceSummary,
+  getOffsetLocalDate,
+} from "~/lib/recurrence";
 import { cn } from "~/lib/utils";
-import type { TaskItem } from "~/types/todo";
+import type { TaskItem, TaskRecurrence } from "~/types/todo";
+import { TaskScheduleDialog } from "./task-schedule-dialog";
 
-function formatLocalDate(offsetDays = 0): string {
-  const date = new Date();
-  date.setDate(date.getDate() + offsetDays);
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-export function formatDueDateLabel(dueDate: string): { label: string; overdue: boolean } {
-  const today = formatLocalDate(0);
-  const tomorrow = formatLocalDate(1);
-  if (dueDate === today) return { label: "Today", overdue: false };
-  if (dueDate === tomorrow) return { label: "Tomorrow", overdue: false };
-
-  const [y, m, d] = dueDate.split("-").map(Number);
-  if (!y || !m || !d) return { label: dueDate, overdue: false };
-  const date = new Date(y, m - 1, d);
-  const label = date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-  return { label, overdue: dueDate < today };
+export interface TaskQuickEntrySaveValues {
+  title: string;
+  details?: string;
+  dueDate?: string;
+  dueTime?: string;
+  recurrence?: TaskRecurrence;
+  starred: boolean;
 }
 
 interface BaseQuickEntryProps {
+  now?: Date;
   onClose: () => void;
 }
 
 interface CreateQuickEntryProps extends BaseQuickEntryProps {
   mode: "create";
   defaultStarred?: boolean;
-  onSave: (values: {
-    title: string;
-    details?: string;
-    dueDate?: string;
-    starred: boolean;
-  }) => void;
+  onSave: (values: TaskQuickEntrySaveValues) => void;
 }
 
 interface EditQuickEntryProps extends BaseQuickEntryProps {
@@ -45,12 +35,7 @@ interface EditQuickEntryProps extends BaseQuickEntryProps {
   task: TaskItem;
   dragHandleRef?: (element: Element | null) => void;
   isDragging?: boolean;
-  onSave: (values: {
-    title: string;
-    details?: string;
-    dueDate?: string;
-    starred: boolean;
-  }) => void;
+  onSave: (values: TaskQuickEntrySaveValues) => void;
   onDelete: () => void;
   onToggleComplete: (checkboxEl: HTMLElement | null, rowEl: HTMLElement | null) => void;
 }
@@ -62,10 +47,14 @@ export function TaskQuickEntry(props: TaskQuickEntryProps) {
   const [title, setTitle] = useState(isEdit ? props.task.title : "");
   const [details, setDetails] = useState(isEdit ? props.task.details ?? "" : "");
   const [dueDate, setDueDate] = useState(isEdit ? props.task.dueDate ?? "" : "");
+  const [dueTime, setDueTime] = useState(isEdit ? props.task.dueTime ?? "" : "");
+  const [recurrence, setRecurrence] = useState<TaskRecurrence | undefined>(
+    isEdit ? props.task.recurrence : undefined,
+  );
   const [starred, setStarred] = useState(
     isEdit ? props.task.starred : Boolean(props.defaultStarred),
   );
-  const [showDatePicker, setShowDatePicker] = useState(false);
+  const [scheduleDialogOpen, setScheduleDialogOpen] = useState(false);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const checkboxRef = useRef<HTMLButtonElement | null>(null);
@@ -74,8 +63,28 @@ export function TaskQuickEntry(props: TaskQuickEntryProps) {
   const didCancelOrCommitRef = useRef(false);
   const isDraggingRef = useRef(false);
   const isPointerDownOnHandleRef = useRef(false);
+  const isScheduleDialogOpenRef = useRef(false);
+  const isOutsidePointerDownRef = useRef(false);
 
   isDraggingRef.current = Boolean(isEdit && props.isDragging);
+
+  const openScheduleDialog = () => {
+    isScheduleDialogOpenRef.current = true;
+    setScheduleDialogOpen(true);
+  };
+
+  const handleScheduleDialogOpenChange = (nextOpen: boolean) => {
+    if (nextOpen) {
+      isScheduleDialogOpenRef.current = true;
+    }
+    setScheduleDialogOpen(nextOpen);
+  };
+
+  const handleScheduleDialogOpenChangeComplete = (nextOpen: boolean) => {
+    if (!nextOpen) {
+      isScheduleDialogOpenRef.current = false;
+    }
+  };
 
   useEffect(() => {
     titleInputRef.current?.focus();
@@ -107,46 +116,49 @@ export function TaskQuickEntry(props: TaskQuickEntryProps) {
     el.style.height = `${Math.max(20, el.scrollHeight)}px`;
   }, [details]);
 
+  const buildSaveValues = (resolvedTitle: string): TaskQuickEntrySaveValues => {
+    const nextDueDate = dueDate || undefined;
+    return {
+      title: resolvedTitle,
+      details: details.trim() || undefined,
+      dueDate: nextDueDate,
+      dueTime: nextDueDate && dueTime ? dueTime : undefined,
+      recurrence: nextDueDate ? recurrence : undefined,
+      starred,
+    };
+  };
+
   const flushDirtyEdit = () => {
     if (props.mode !== "edit") return;
-    const nextTitle = title.trim() || props.task.title;
-    const nextDetails = details.trim() || undefined;
-    const nextDueDate = dueDate || undefined;
+    const nextValues = buildSaveValues(title.trim() || props.task.title);
     const isDirty =
-      nextTitle !== props.task.title ||
-      nextDetails !== props.task.details ||
-      nextDueDate !== props.task.dueDate ||
-      starred !== props.task.starred;
+      nextValues.title !== props.task.title ||
+      nextValues.details !== props.task.details ||
+      nextValues.dueDate !== props.task.dueDate ||
+      nextValues.dueTime !== props.task.dueTime ||
+      !areRecurrencesEqual(nextValues.recurrence, props.task.recurrence) ||
+      nextValues.starred !== props.task.starred;
     if (isDirty) {
-      props.onSave({
-        title: nextTitle,
-        details: nextDetails,
-        dueDate: nextDueDate,
-        starred,
-      });
+      props.onSave(nextValues);
     }
   };
 
   const commitAndClose = () => {
     if (didCancelOrCommitRef.current) return;
-    if (isDraggingRef.current || isPointerDownOnHandleRef.current) return;
+    if (
+      isDraggingRef.current ||
+      isPointerDownOnHandleRef.current ||
+      isScheduleDialogOpenRef.current
+    ) {
+      return;
+    }
     didCancelOrCommitRef.current = true;
     const trimmedTitle = title.trim();
     if (trimmedTitle) {
-      props.onSave({
-        title: trimmedTitle,
-        details: details.trim() || undefined,
-        dueDate: dueDate || undefined,
-        starred,
-      });
+      props.onSave(buildSaveValues(trimmedTitle));
     } else if (isEdit) {
       // Keep original title if accidentally blanked during blur
-      props.onSave({
-        title: props.task.title,
-        details: details.trim() || undefined,
-        dueDate: dueDate || undefined,
-        starred,
-      });
+      props.onSave(buildSaveValues(props.task.title));
     }
     props.onClose();
   };
@@ -154,18 +166,51 @@ export function TaskQuickEntry(props: TaskQuickEntryProps) {
   const commitRef = useRef(commitAndClose);
   commitRef.current = commitAndClose;
 
-  // Save & close when clicking anywhere outside the quick-entry row
+  // Save & close on outside click, deferring past pointerup/click so targets below the row don't shift mid-click
   useEffect(() => {
     const handlePointerDown = (event: PointerEvent) => {
-      if (isDraggingRef.current || isPointerDownOnHandleRef.current) return;
+      if (
+        isDraggingRef.current ||
+        isPointerDownOnHandleRef.current ||
+        isScheduleDialogOpenRef.current
+      ) {
+        return;
+      }
       const container = containerRef.current;
       if (!container) return;
       if (!container.contains(event.target as Node)) {
-        commitRef.current();
+        isOutsidePointerDownRef.current = true;
       }
     };
+
+    const handlePointerUp = () => {
+      if (!isOutsidePointerDownRef.current) return;
+      isOutsidePointerDownRef.current = false;
+      window.setTimeout(() => {
+        if (
+          didCancelOrCommitRef.current ||
+          isDraggingRef.current ||
+          isPointerDownOnHandleRef.current ||
+          isScheduleDialogOpenRef.current
+        ) {
+          return;
+        }
+        commitRef.current();
+      }, 0);
+    };
+
+    const handlePointerCancel = () => {
+      isOutsidePointerDownRef.current = false;
+    };
+
     document.addEventListener("pointerdown", handlePointerDown);
-    return () => document.removeEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("pointerup", handlePointerUp);
+    document.addEventListener("pointercancel", handlePointerCancel);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("pointerup", handlePointerUp);
+      document.removeEventListener("pointercancel", handlePointerCancel);
+    };
   }, []);
 
   const handleTitleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -178,18 +223,14 @@ export function TaskQuickEntry(props: TaskQuickEntryProps) {
           props.onClose();
           return;
         }
-        props.onSave({
-          title: trimmed,
-          details: details.trim() || undefined,
-          dueDate: dueDate || undefined,
-          starred,
-        });
+        props.onSave(buildSaveValues(trimmed));
         // Reset cleanly for rapid Google Tasks–style entry
         setTitle("");
         setDetails("");
         setDueDate("");
+        setDueTime("");
+        setRecurrence(undefined);
         setStarred(Boolean(props.defaultStarred));
-        setShowDatePicker(false);
         titleInputRef.current?.focus();
       } else {
         commitAndClose();
@@ -210,7 +251,14 @@ export function TaskQuickEntry(props: TaskQuickEntryProps) {
   };
 
   const handleBlur = (e: React.FocusEvent<HTMLDivElement>) => {
-    if (isDraggingRef.current || isPointerDownOnHandleRef.current) return;
+    if (
+      isDraggingRef.current ||
+      isPointerDownOnHandleRef.current ||
+      isScheduleDialogOpenRef.current ||
+      isOutsidePointerDownRef.current
+    ) {
+      return;
+    }
     const nextTarget = e.relatedTarget as Node | null;
     if (nextTarget && containerRef.current?.contains(nextTarget)) {
       return;
@@ -221,6 +269,8 @@ export function TaskQuickEntry(props: TaskQuickEntryProps) {
         didCancelOrCommitRef.current ||
         isDraggingRef.current ||
         isPointerDownOnHandleRef.current ||
+        isScheduleDialogOpenRef.current ||
+        isOutsidePointerDownRef.current ||
         !containerRef.current ||
         containerRef.current.contains(document.activeElement)
       ) {
@@ -230,9 +280,14 @@ export function TaskQuickEntry(props: TaskQuickEntryProps) {
     }, 0);
   };
 
-  const today = formatLocalDate(0);
-  const tomorrow = formatLocalDate(1);
-  const dueMeta = dueDate ? formatDueDateLabel(dueDate) : null;
+  const today = getOffsetLocalDate(0, props.now);
+  const tomorrow = getOffsetLocalDate(1, props.now);
+  const dueMeta = dueDate
+    ? formatDueLabel(dueDate, dueTime || undefined, props.now)
+    : null;
+  const recurrenceSummary = recurrence
+    ? formatRecurrenceSummary(recurrence, dueDate || undefined, props.now)
+    : undefined;
   const showDragHandle = isEdit && Boolean(props.dragHandleRef);
 
   return (
@@ -271,12 +326,16 @@ export function TaskQuickEntry(props: TaskQuickEntryProps) {
             aria-label={`Mark "${props.task.title}" as completed`}
             onClick={(e) => {
               e.stopPropagation();
+              flushDirtyEdit();
               didCancelOrCommitRef.current = true;
               props.onToggleComplete(checkboxRef.current, containerRef.current);
             }}
             className="flex h-[18px] w-[18px] items-center justify-center rounded-full border-[1.75px] border-muted-foreground/70 text-primary transition-all hover:border-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <Check className="h-3 w-3 opacity-0 transition-opacity hover:opacity-100" strokeWidth={3} />
+            <Check
+              className="h-3 w-3 opacity-0 transition-opacity hover:opacity-100"
+              strokeWidth={3}
+            />
           </button>
         ) : (
           <div
@@ -333,22 +392,37 @@ export function TaskQuickEntry(props: TaskQuickEntryProps) {
           {dueMeta ? (
             <span
               className={cn(
-                "inline-flex items-center gap-1 rounded-full border bg-background px-2 py-0.5 text-[12px] font-medium",
+                "inline-flex items-center rounded-full border bg-background text-[12px] font-medium",
                 dueMeta.overdue
                   ? "border-destructive/40 text-destructive"
                   : "border-border text-foreground",
               )}
             >
-              <Calendar className="h-3 w-3" />
-              {dueMeta.label}
+              <button
+                type="button"
+                aria-label="Edit date and repeat"
+                title={recurrenceSummary}
+                onClick={openScheduleDialog}
+                className="inline-flex items-center gap-1 rounded-l-full py-0.5 pr-1 pl-2 transition-colors hover:bg-muted/70"
+              >
+                <Calendar className="h-3 w-3 shrink-0" />
+                <span>{dueMeta.label}</span>
+                {recurrence && (
+                  <Repeat
+                    className="h-3 w-3 shrink-0 text-primary"
+                    aria-label={recurrenceSummary}
+                  />
+                )}
+              </button>
               <button
                 type="button"
                 aria-label="Clear due date"
                 onClick={() => {
                   setDueDate("");
-                  setShowDatePicker(false);
+                  setDueTime("");
+                  setRecurrence(undefined);
                 }}
-                className="ml-0.5 rounded-full p-0.5 hover:bg-muted"
+                className="mr-1 rounded-full p-0.5 hover:bg-muted"
               >
                 <X className="h-2.5 w-2.5" />
               </button>
@@ -375,24 +449,11 @@ export function TaskQuickEntry(props: TaskQuickEntryProps) {
           <button
             type="button"
             aria-label="Pick due date"
-            onClick={() => setShowDatePicker((prev) => !prev)}
+            onClick={openScheduleDialog}
             className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-border bg-background/80 text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
           >
             <Calendar className="h-3 w-3" />
           </button>
-
-          {showDatePicker && (
-            <input
-              type="date"
-              value={dueDate}
-              onChange={(e) => {
-                setDueDate(e.target.value);
-                setShowDatePicker(false);
-              }}
-              aria-label="Due date"
-              className="h-6 rounded-full border border-border bg-background px-2.5 text-[12px] font-medium text-foreground scheme-light transition-colors dark:scheme-dark"
-            />
-          )}
 
           {isEdit && (
             <button
@@ -410,6 +471,22 @@ export function TaskQuickEntry(props: TaskQuickEntryProps) {
           )}
         </div>
       </div>
+
+      {/* Unified Date, Time & Repeat Dialog */}
+      <TaskScheduleDialog
+        open={scheduleDialogOpen}
+        onOpenChange={handleScheduleDialogOpenChange}
+        onOpenChangeComplete={handleScheduleDialogOpenChangeComplete}
+        finalFocusRef={titleInputRef}
+        initialDueDate={dueDate || undefined}
+        initialDueTime={dueTime || undefined}
+        initialRecurrence={recurrence}
+        onConfirm={(next) => {
+          setDueDate(next.dueDate ?? "");
+          setDueTime(next.dueTime ?? "");
+          setRecurrence(next.recurrence);
+        }}
+      />
     </div>
   );
 }

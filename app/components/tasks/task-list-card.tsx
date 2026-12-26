@@ -33,7 +33,7 @@ import { Input } from "~/components/ui/input";
 import { triggerStupidAnimation } from "~/lib/animation-bus";
 import { playAnimationSfx } from "~/lib/sfx";
 import { cn } from "~/lib/utils";
-import type { TaskItem, TaskList } from "~/types/todo";
+import type { TaskItem, TaskList, TaskRecurrence } from "~/types/todo";
 import { SortableTaskRow } from "./sortable-task-row";
 import { TaskQuickEntry } from "./task-quick-entry";
 import { TaskRow } from "./task-row";
@@ -41,6 +41,7 @@ import { TaskRow } from "./task-row";
 export interface TaskListCardProps {
   list: TaskList;
   tasks: TaskItem[];
+  now?: Date;
   starredOnly: boolean;
   soundEnabled: boolean;
   quickCreateNonce?: number;
@@ -56,11 +57,20 @@ export interface TaskListCardProps {
     title: string;
     details?: string;
     dueDate?: string;
+    dueTime?: string;
+    recurrence?: TaskRecurrence;
     starred?: boolean;
   }) => void;
   onUpdateTask: (
     taskId: string,
-    patch: { title?: string; details?: string; dueDate?: string; starred?: boolean },
+    patch: {
+      title?: string;
+      details?: string;
+      dueDate?: string;
+      dueTime?: string;
+      recurrence?: TaskRecurrence;
+      starred?: boolean;
+    },
   ) => void;
   onToggleTaskCompleted: (taskId: string) => { becameCompleted: boolean; taskTitle: string };
   onToggleTaskStarred: (taskId: string) => void;
@@ -78,6 +88,7 @@ function getSafeRect(el: HTMLElement | null): DOMRect {
 export function TaskListCard({
   list,
   tasks,
+  now,
   starredOnly,
   soundEnabled,
   quickCreateNonce,
@@ -265,6 +276,7 @@ export function TaskListCard({
           <div className="mb-1">
             <TaskQuickEntry
               mode="create"
+              now={now}
               defaultStarred={starredOnly}
               onSave={(values) =>
                 onCreateTask({
@@ -302,6 +314,7 @@ export function TaskListCard({
             <TaskRow
               key={task.id}
               task={task}
+              now={now}
               onEdit={() => {}}
               onToggleComplete={() => {}}
               onToggleStar={() => {}}
@@ -311,6 +324,7 @@ export function TaskListCard({
             <SortableTaskRow
               key={task.id}
               task={task}
+              now={now}
               index={index}
               listId={list.id}
               isEditing={editingTaskId === task.id}
