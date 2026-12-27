@@ -1,4 +1,16 @@
-import type { TaskItem, TaskList, TwoDuePreferences, TwoDueState } from "~/types/todo";
+import {
+  areRecurrencesEqual,
+  computeNextOccurrenceDate,
+  isValidDueTime,
+  sanitizeRecurrence,
+} from "~/lib/recurrence";
+import type {
+  TaskItem,
+  TaskList,
+  TaskRecurrence,
+  TwoDuePreferences,
+  TwoDueState,
+} from "~/types/todo";
 
 export const STORAGE_KEY = "twodue:v1";
 export const STATE_CHANGE_EVENT = "twodue:state-change";
@@ -256,6 +268,8 @@ export interface CreateTaskInput {
   title: string;
   details?: string;
   dueDate?: string;
+  dueTime?: string;
+  recurrence?: TaskRecurrence;
   starred?: boolean;
 }
 
@@ -264,12 +278,20 @@ export function createTask(input: CreateTaskInput): { state: TwoDueState; task: 
   const listTasks = current.tasks.filter((t) => t.listId === input.listId);
   const minOrder = listTasks.length > 0 ? Math.min(...listTasks.map((t) => t.order)) : 0;
 
+  const dueDate = input.dueDate?.trim() || undefined;
+  const rawDueTime = input.dueTime?.trim() || undefined;
+  const dueTime = dueDate && rawDueTime && isValidDueTime(rawDueTime) ? rawDueTime : undefined;
+  const recurrence =
+    dueDate && input.recurrence ? sanitizeRecurrence(input.recurrence, dueDate) : undefined;
+
   const task: TaskItem = {
     id: generateId("task"),
     listId: input.listId,
     title: input.title.trim(),
     details: input.details?.trim() || undefined,
-    dueDate: input.dueDate?.trim() || undefined,
+    dueDate,
+    dueTime,
+    recurrence,
     starred: Boolean(input.starred),
     completed: false,
     createdAt: new Date().toISOString(),
@@ -289,6 +311,8 @@ export interface UpdateTaskPatch {
   title?: string;
   details?: string | undefined;
   dueDate?: string | undefined;
+  dueTime?: string | undefined;
+  recurrence?: TaskRecurrence | undefined;
   starred?: boolean;
 }
 
@@ -304,12 +328,24 @@ export function updateTask(taskId: string, patch: UpdateTaskPatch): TwoDueState 
         "details" in patch ? patch.details?.trim() || undefined : task.details;
       const nextDueDate =
         "dueDate" in patch ? patch.dueDate?.trim() || undefined : task.dueDate;
+      const rawDueTime =
+        "dueTime" in patch ? patch.dueTime?.trim() || undefined : task.dueTime;
+      const nextDueTime =
+        nextDueDate && rawDueTime && isValidDueTime(rawDueTime) ? rawDueTime : undefined;
+      const rawRecurrence =
+        "recurrence" in patch ? patch.recurrence : task.recurrence;
+      const nextRecurrence =
+        nextDueDate && rawRecurrence
+          ? sanitizeRecurrence(rawRecurrence, nextDueDate)
+          : undefined;
 
       return {
         ...task,
         title: nextTitle,
         details: nextDetails,
         dueDate: nextDueDate,
+        dueTime: nextDueTime,
+        recurrence: nextRecurrence,
         starred: patch.starred !== undefined ? patch.starred : task.starred,
       };
     }),
@@ -322,31 +358,109 @@ export function toggleTaskCompleted(taskId: string): {
   state: TwoDueState;
   task: TaskItem | undefined;
   becameCompleted: boolean;
+  spawnedTask?: TaskItem;
 } {
   const current = loadState();
-  let updatedTask: TaskItem | undefined;
-  let becameCompleted = false;
-
-  const tasks = current.tasks.map((task) => {
-    if (task.id !== taskId) return task;
-    const nextCompleted = !task.completed;
-    becameCompleted = !task.completed && nextCompleted;
-    updatedTask = {
-      ...task,
-      completed: nextCompleted,
-      completedAt: nextCompleted ? new Date().toISOString() : undefined,
-    };
-    return updatedTask;
-  });
-
-  if (!updatedTask) {
+  const target = current.tasks.find((t) => t.id === taskId);
+  if (!target) {
     return { state: current, task: undefined, becameCompleted: false };
   }
 
+  const nowIso = new Date().toISOString();
+
+  // Case 1: Incomplete -> Complete
+  if (!target.completed) {
+    let spawnedTask: TaskItem | undefined;
+
+    if (target.recurrence && target.dueDate) {
+      const sanitizedRule = sanitizeRecurrence(target.recurrence, target.dueDate);
+      const nextDueDate = computeNextOccurrenceDate(target.dueDate, sanitizedRule);
+      if (nextDueDate) {
+        spawnedTask = {
+          id: generateId("task"),
+          listId: target.listId,
+          title: target.title,
+          details: target.details,
+          dueDate: nextDueDate,
+          dueTime: target.dueTime,
+          recurrence: {
+            ...sanitizedRule,
+            completedCount: sanitizedRule.completedCount + 1,
+          },
+          starred: target.starred,
+          completed: false,
+          createdAt: nowIso,
+          order: target.order,
+        };
+      }
+    }
+
+    const completedTask: TaskItem = {
+      ...target,
+      completed: true,
+      completedAt: nowIso,
+      spawnedNextTaskId: spawnedTask?.id,
+    };
+
+    const tasks = current.tasks.map((task) =>
+      task.id === taskId ? completedTask : task,
+    );
+    if (spawnedTask) {
+      tasks.push(spawnedTask);
+    }
+
+    return {
+      state: saveState({ ...current, tasks }),
+      task: completedTask,
+      becameCompleted: true,
+      spawnedTask,
+    };
+  }
+
+  // Case 2: Complete -> Incomplete
+  const activeSuccessor = target.spawnedNextTaskId
+    ? current.tasks.find(
+        (t) => t.id === target.spawnedNextTaskId && !t.completed,
+      )
+    : undefined;
+
+  let isUntouchedSuccessor = false;
+  if (activeSuccessor && target.recurrence && target.dueDate) {
+    const sanitizedRule = sanitizeRecurrence(target.recurrence, target.dueDate);
+    const expectedNextDueDate = computeNextOccurrenceDate(target.dueDate, sanitizedRule);
+    const expectedNextRecurrence = {
+      ...sanitizedRule,
+      completedCount: sanitizedRule.completedCount + 1,
+    };
+    isUntouchedSuccessor =
+      activeSuccessor.listId === target.listId &&
+      activeSuccessor.title === target.title &&
+      activeSuccessor.details === target.details &&
+      activeSuccessor.dueDate === (expectedNextDueDate ?? undefined) &&
+      activeSuccessor.dueTime === target.dueTime &&
+      activeSuccessor.starred === target.starred &&
+      areRecurrencesEqual(activeSuccessor.recurrence, expectedNextRecurrence);
+  }
+
+  const hadSpawnedSuccessor = Boolean(target.spawnedNextTaskId);
+  const restoredTask: TaskItem = {
+    ...target,
+    completed: false,
+    completedAt: undefined,
+    spawnedNextTaskId: undefined,
+    // If the spawned successor was edited, completed, or deleted, keep it and drop recurrence so we don't fork a duplicate series
+    recurrence:
+      hadSpawnedSuccessor && !isUntouchedSuccessor ? undefined : target.recurrence,
+  };
+
+  const tasks = current.tasks
+    .filter((task) => !(isUntouchedSuccessor && activeSuccessor && task.id === activeSuccessor.id))
+    .map((task) => (task.id === taskId ? restoredTask : task));
+
   return {
     state: saveState({ ...current, tasks }),
-    task: updatedTask,
-    becameCompleted,
+    task: restoredTask,
+    becameCompleted: false,
   };
 }
 

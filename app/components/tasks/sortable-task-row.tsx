@@ -1,21 +1,17 @@
 import { useSortable } from "@dnd-kit/react/sortable";
 import { cn } from "~/lib/utils";
 import type { TaskItem } from "~/types/todo";
-import { TaskQuickEntry } from "./task-quick-entry";
+import { TaskQuickEntry, type TaskQuickEntrySaveValues } from "./task-quick-entry";
 import { TaskRow } from "./task-row";
 
 export interface SortableTaskRowProps {
   task: TaskItem;
+  now?: Date;
   index: number;
   listId: string;
   isEditing: boolean;
   onEdit: () => void;
-  onSaveEdit: (values: {
-    title: string;
-    details?: string;
-    dueDate?: string;
-    starred: boolean;
-  }) => void;
+  onSaveEdit: (values: TaskQuickEntrySaveValues) => void;
   onCloseEdit: () => void;
   onToggleComplete: (checkboxEl: HTMLElement | null, rowEl: HTMLElement | null) => void;
   onToggleStar: () => void;
@@ -24,6 +20,7 @@ export interface SortableTaskRowProps {
 
 export function SortableTaskRow({
   task,
+  now,
   index,
   listId,
   isEditing,
@@ -53,6 +50,7 @@ export function SortableTaskRow({
         <TaskQuickEntry
           mode="edit"
           task={task}
+          now={now}
           dragHandleRef={handleRef}
           isDragging={isDragging}
           onSave={onSaveEdit}
@@ -63,6 +61,7 @@ export function SortableTaskRow({
       ) : (
         <TaskRow
           task={task}
+          now={now}
           isDraggable
           onEdit={onEdit}
           onToggleComplete={onToggleComplete}

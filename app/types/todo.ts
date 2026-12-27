@@ -109,12 +109,38 @@ export const ANIMATION_META: Record<AnimationId, AnimationMeta> = {
   },
 };
 
+export type RecurrenceFrequency = "day" | "week" | "month";
+
+/** 0 = Sunday, 1 = Monday, ..., 6 = Saturday (matches Date.getDay()) */
+export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+
+export type MonthlyPattern =
+  | { kind: "dayOfMonth"; day: number }
+  | { kind: "nthWeekday"; ordinal: 1 | 2 | 3 | 4 | -1; weekday: Weekday };
+
+export type RecurrenceEnd =
+  | { kind: "never" }
+  | { kind: "onDate"; date: string }
+  | { kind: "afterCount"; count: number };
+
+export interface TaskRecurrence {
+  interval: number;
+  frequency: RecurrenceFrequency;
+  weekdays?: Weekday[];
+  monthly?: MonthlyPattern;
+  end: RecurrenceEnd;
+  completedCount: number;
+}
+
 export interface TaskItem {
   id: string;
   listId: string;
   title: string;
   details?: string;
   dueDate?: string;
+  dueTime?: string;
+  recurrence?: TaskRecurrence;
+  spawnedNextTaskId?: string;
   starred: boolean;
   completed: boolean;
   completedAt?: string;

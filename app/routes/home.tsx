@@ -7,6 +7,7 @@ import { SortableTaskListCard } from "~/components/tasks/sortable-task-list-card
 import { TaskListCard } from "~/components/tasks/task-list-card";
 import { TaskRow } from "~/components/tasks/task-row";
 import { Button } from "~/components/ui/button";
+import { useNow } from "~/hooks/use-now";
 import type { AppOutletContext } from "~/lib/outlet-context";
 import {
   clearCompletedInList,
@@ -70,6 +71,7 @@ export default function HomePage({ loaderData }: Route.ComponentProps) {
   const [searchParams] = useSearchParams();
   const state = outletContext?.state ?? loaderData;
   const starredOnly = searchParams.get("filter") === "starred";
+  const now = useNow();
 
   const [activeDrag, setActiveDrag] = useState<ActiveDrag | null>(null);
   const [draftListOrder, setDraftListOrder] = useState<string[] | null>(null);
@@ -272,6 +274,7 @@ export default function HomePage({ loaderData }: Route.ComponentProps) {
                 index={index}
                 list={list}
                 tasks={listTasks}
+                now={now}
                 starredOnly={starredOnly}
                 soundEnabled={state.preferences.soundEnabled}
                 quickCreateNonce={nonce}
@@ -312,6 +315,7 @@ export default function HomePage({ loaderData }: Route.ComponentProps) {
           <div className="w-[calc(100vw-2.5rem)] sm:w-[400px]">
             <TaskRow
               task={taskById.get(activeDrag.task.id) ?? activeDrag.task}
+              now={now}
               isOverlay
               onEdit={() => {}}
               onToggleComplete={() => {}}
@@ -324,6 +328,7 @@ export default function HomePage({ loaderData }: Route.ComponentProps) {
             <TaskListCard
               list={activeDrag.list}
               tasks={getTasksForList(activeDrag.list.id)}
+              now={now}
               starredOnly={starredOnly}
               soundEnabled={false}
               isOverlay
